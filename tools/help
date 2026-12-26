@@ -12,6 +12,13 @@ AX = ((47, 9), (53, 1079), (54, 2339), (57, 65535))
 reg = {"id": 1, "command": "register", "name": "LT Touch", "vid": 6421, "pid": 1, "bus": "usb",
        "configuration": [{"type": 100, "data": [1, 3]}, {"type": 101, "data": [330, 325]}, {"type": 103, "data": [47, 53, 54, 57]}, {"type": 110, "data": [1]}],
        "abs_info": [{"code": c, "info": {"value": 0, "minimum": 0, "maximum": m, "fuzz": 0, "flat": 0, "resolution": 0}} for c, m in AX]}
+def calc():
+    """Touches are real: they may only land on a calculator."""
+    for _ in range(3):
+        top = re.search(r'mCurrentFocus=.*?([\w.]+)/', sh('dumpsys', 'window')); top = top[1] if top else '?'
+        if 'calc' in top: return True
+        sh('am', 'start', '-a', 'android.intent.action.MAIN', '-c', 'android.intent.category.APP_CALCULATOR'); time.sleep(1.2)
+    return False
 p = subprocess.Popen(['adb', 'shell', 'uinput', '-'], stdin=subprocess.PIPE, text=True)
 def out(*l):
     for x in l: p.stdin.write(json.dumps(x) + '\n')
@@ -23,7 +30,7 @@ def finger(*pts, ms=60):
     out({"id": 1, "command": "inject", "events": [3, 47, 0, 3, 57, n, 3, 53, pts[0][0], 3, 54, pts[0][1], 1, 330, 1, 0, 0, 0]})
     for x, y in pts[1:]: time.sleep(.016); out({"id": 1, "command": "inject", "events": [3, 53, x, 3, 54, y, 0, 0, 0]})
     time.sleep(ms / 1000); out({"id": 1, "command": "inject", "events": [3, 57, -1, 1, 330, 0, 0, 0, 0]})
-def log(): return [l.split('overform :', 1)[-1].strip() for l in sh('logcat', '-d', '-s', 'overform').splitlines() if 'overform' in l]
+def log(): return [re.split(r'overform\s*:', l, maxsplit=1)[-1].strip() for l in sh('logcat', '-d', '-s', 'overform').splitlines() if 'overform' in l]
 def wait(what, sec):
     t = time.time()
     while time.time() - t < sec:
@@ -37,6 +44,7 @@ def say(name, ok, text):
     global bad; bad += not ok; print(f'{name}: {"ok" if ok else "BAD"} {text}', flush=True)
 for case in sys.argv[1:] or ['key', 'blank', 'more', 'swipe', 'pause', 'hand']:
     ph('cancel'); time.sleep(.4); ph('dismiss'); time.sleep(.3)
+    if not calc(): say(case, False, 'no calculator on the screen'); continue
     if case == 'hand':
         ph('begin', text='Открой калькулятор, очисти его и передай экран мне: я сам нажму на нём одну цифру. Потом умножь её на 3 и скажи ответ')
         t, f = wait('Together', 25)
@@ -46,6 +54,7 @@ for case in sys.argv[1:] or ['key', 'blank', 'more', 'swipe', 'pause', 'hand']:
     ph('begin', text='Посчитай на калькуляторе по очереди: 123456*789, 5555*777, 98765*432, 2468*1357, 8642*975. Покажи все ответы')
     if wait('Work', 6)[0] is None: say(case, False, 'did not start ' + face()[:80]); continue
     time.sleep(7); subprocess.run(['adb', 'logcat', '-c'])
+    if 'calc' not in (re.search(r'mCurrentFocus=.*', sh('dumpsys', 'window')) or [''])[0]: say(case, False, 'the agent is not in the calculator, no touch made'); continue
     if case == 'blank':
         finger(BLANK); t, f = wait('Pause', 3); say(case, t is not None, f'{f[:70]} | {[l for l in log() if l.startswith("help")]}')
     elif case == 'key':

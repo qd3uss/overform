@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the debug version and install it on the phone.
-cd "$(dirname "$0")/../android"; export JAVA_HOME=/opt/homebrew/opt/openjdk@21
+cd "$(dirname "$0")/../android"; : "${JAVA_HOME:=/opt/homebrew/opt/openjdk@21}"; export JAVA_HOME
 ./gradlew :app:assembleDebug -q --console=plain 2>&1 | grep -E "^e:|rror|FAIL"
 tools=../tools; $tools/ph face | grep -q '"mine": false' && { echo "a task of the user is running, not installing"; exit 1; }
 [ -f $tools/.env ] && . $tools/.env

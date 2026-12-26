@@ -28,7 +28,9 @@ const M: Record<string, ModelSpec> = {
   "luna": { id: "openai/gpt-6-luna" },
 };
 
-for (const n of process.argv[2]!.split(",")) {
+const names = (process.argv[2] ?? "").split(",").filter((n) => n in M);
+if (!names.length) console.log(`usage: node bench/enough.ts model,model [repeats]   models: ${Object.keys(M).join(", ")}`);
+for (const n of names) {
   let bad = 0, cost = 0;
   const ms: number[] = [];
   for (let k = 0; k < Number(process.argv[3] ?? 2); k++) await Promise.all(T.map(async ([name, want, ask, saved, rest]) => {

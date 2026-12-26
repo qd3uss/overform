@@ -26,7 +26,9 @@ const M: Record<string, ModelSpec> = {
   "ds-low": { id: "deepseek/deepseek-v4.1-flash-1214", sort: "latency", effort: "low" },
 };
 
-for (const n of process.argv[2]!.split(",")) {
+const names = (process.argv[2] ?? "").split(",").filter((n) => n in M);
+if (!names.length) console.log(`usage: node bench/plans.ts model,model   models: ${Object.keys(M).join(", ")}`);
+for (const n of names) {
   await Promise.all(reqs.map(async (r, i) => {
     const content = `INSTALLED APPS\n${apps}\n\nPrivate apps the agent may not open: Банк Север, Банк Юг\n\nNOW суббота, 26 декабря 2026 г. в 05:42\n\nREQUEST\n${r}`;
     try {
