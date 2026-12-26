@@ -1,0 +1,13 @@
+#!/usr/bin/env python3
+# Is the phone free: the user has not touched the screen for a while and no task of theirs is running. idle [seconds of calm] [wait no longer than]. Start no checks on the phone without this.
+import json,re,subprocess,sys,time
+d=sys.path[0]; calm=int(sys.argv[1]) if len(sys.argv)>1 else 60; till=time.time()+(int(sys.argv[2]) if len(sys.argv)>2 else 0)
+while True:
+    p=subprocess.run(['adb','shell','dumpsys','power'],capture_output=True,text=True).stdout
+    ago=int(re.search(r'^\s*lastUserActivityTime=\d+ \((\d+) ms ago',p,re.M)[1])/1000
+    try: f=json.loads(subprocess.run([d+'/ph','face'],capture_output=True,text=True,timeout=8).stdout.splitlines()[0])
+    except Exception: f={}
+    busy=f.get('mine') is False
+    if ago>=calm and not busy: print(f'free, last touch {ago:.0f} s ago'); sys.exit(0)
+    if time.time()>till: print(f'BUSY: touched {ago:.0f} s ago'+(', a task of the user is running' if busy else '')); sys.exit(1)
+    time.sleep(5)

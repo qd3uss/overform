@@ -1,0 +1,17 @@
+#!/usr/bin/env python3
+# Remote control of the debug build: ph [-s serial] op [json]. Example: ph begin '{"text":"open the clock"}'
+import json,os,socket,subprocess,sys
+sys.dont_write_bytecode=True
+from lib.env import env
+a=sys.argv[1:]; ser=os.environ.get('PH') or env('AGENT_SERIAL')
+if a[0]=='-s': ser=a[1]; a=a[2:]
+port=27000+(5580 if ser.startswith('emulator') else 7)
+subprocess.run(['adb',*(['-s',ser] if ser else []),'forward',f'tcp:{port}','localabstract:overform'],check=True,capture_output=True)
+s=socket.create_connection(('127.0.0.1',port)); s.settimeout(120)
+m=json.loads(a[1]) if len(a)>1 else {}; m['op']=a[0]
+s.sendall((json.dumps(m)+'\n').encode()); r=json.loads(s.makefile().readline())
+img=r.pop('img',None) or r.pop('crop',None)
+if img and len(a)>2: import base64; open(a[2],'wb').write(base64.b64decode(img))
+t=r.pop('text',None)
+print(json.dumps(r,ensure_ascii=False)); 
+if t: print(t)

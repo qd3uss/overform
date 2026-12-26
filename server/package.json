@@ -1,0 +1,13 @@
+{
+  "name": "overform-server",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "node src/main.ts",
+    "test": "node --test test/*.test.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": { "undici": "^7.0.0", "ws": "^8.18.0" },
+  "devDependencies": { "@types/node": "^24.0.0", "@types/ws": "^8.5.0", "typescript": "^5.9.0" }
+}

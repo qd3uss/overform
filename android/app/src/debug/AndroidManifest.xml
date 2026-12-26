@@ -1,0 +1,3 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application><provider android:name=".Debug" android:authorities="io.github.qd3uss.overform.debug" android:exported="false" /></application>
+</manifest>

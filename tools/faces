@@ -1,0 +1,7 @@
+#!/bin/sh
+# Shoot the cards one by one and glue them into one sheet: faces sheet.png name...
+cd "$(dirname "$0")/.."; out="$1"; shift; mkdir -p lab/f; i=0; list=""
+for f in "$@"; do i=$((i+1)); tools/ph fake "{\"face\":\"none\"}" >/dev/null; sleep .5; tools/ph fake "{\"face\":\"$f\"}" >/dev/null; sleep 1.6; tools/shot "lab/f/$i.png" 1150 >/dev/null; done
+tools/ph fake '{"face":"none"}' >/dev/null
+set --; for k in $(seq $i); do set -- "$@" -i "lab/f/$k.png"; done
+[ $i = 1 ] && cp lab/f/1.png "$out" || ffmpeg -v error -y "$@" -filter_complex "hstack=inputs=$i" "$out"

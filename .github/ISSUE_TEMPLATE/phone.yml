@@ -1,0 +1,21 @@
+name: Tried it on another phone
+description: Works or not, both are useful
+labels: [device report]
+body:
+  - type: input
+    id: phone
+    attributes: { label: Phone and Android version }
+    validations: { required: true }
+  - type: checkboxes
+    id: works
+    attributes:
+      label: What works
+      options:
+        - label: The accessibility service stays on
+        - label: A simple task gets done
+        - label: Long lists are read to the end
+        - label: Touching a button while it works helps, touching an empty spot stops it
+        - label: Voice input
+  - type: textarea
+    id: notes
+    attributes: { label: Anything odd }

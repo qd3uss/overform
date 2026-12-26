@@ -1,0 +1,18 @@
+#!/bin/sh
+# Make the keys and settings for a new server and the app that talks to it: setup wss://address:port
+set -eu
+cd "$(dirname "$0")/.."
+url="${1:-}"
+case "$url" in wss://*) ;; *) echo "usage: tools/setup wss://address:port"; exit 1 ;; esac
+[ -e .secrets/device.properties ] && { echo ".secrets already exists. Move it away first if you really want new keys: the installed app will stop working with the server."; exit 1; }
+umask 077
+mkdir -p .secrets data
+# compose.yml runs the server as you: the keys are readable only by their owner.
+printf 'UID=%s\nGID=%s\n' "$(id -u)" "$(id -g)" > .env
+# The app checks the server's own key, so a self-signed certificate is as good as any.
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:prime256v1 -nodes -days 3650 -subj "/CN=phone-agent" -keyout .secrets/key.pem -out .secrets/cert.pem 2>/dev/null
+pin=$(openssl x509 -in .secrets/cert.pem -pubkey -noout | openssl pkey -pubin -outform der | openssl dgst -sha256 | sed 's/.* //')
+token=$(openssl rand -hex 32)
+printf 'url=%s\npin=%s\ntoken=%s\n' "$(printf %s "$url" | sed 's/:/\\:/g')" "$pin" "$token" > .secrets/device.properties
+printf '# Your OpenRouter key\nOVERFORM_KEY=\nDEVICE_TOKEN=%s\n' "$token" > .secrets/env
+echo "Done. Now put your OpenRouter key into .secrets/env, start the server and build the app: docs/setup.md"

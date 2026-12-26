@@ -1,0 +1,4 @@
+#!/bin/sh
+# A screenshot of the phone together with our cards: shot path.png [height]
+e="$(dirname "$0")/.env"; [ -f "$e" ] && . "$e"
+adb ${AGENT_SERIAL:+-s "$AGENT_SERIAL"} exec-out screencap -p > "$1"; sips -Z "${2:-900}" "$1" >/dev/null

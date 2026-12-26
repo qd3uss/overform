@@ -1,0 +1,25 @@
+name: Something went wrong
+description: The agent pressed the wrong thing, got lost or gave a wrong answer
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Please remove names, addresses, messages and order numbers from everything you attach.
+  - type: textarea
+    id: task
+    attributes: { label: What did you ask, description: Your words and the app it was about }
+    validations: { required: true }
+  - type: textarea
+    id: happened
+    attributes: { label: What happened, description: And what you expected instead }
+    validations: { required: true }
+  - type: input
+    id: phone
+    attributes: { label: Phone and Android version, placeholder: "Galaxy S23+, Android 17, One UI 9" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version or commit }
+  - type: textarea
+    id: log
+    attributes: { label: Server log, description: "Run the server with LOG=1. Check it for personal data first", render: text }

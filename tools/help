@@ -1,0 +1,65 @@
+#!/usr/bin/env python3
+# The shared mode with real touches over the calculator: help [case ...]. Cases: key, blank, more, swipe, pause, hand.
+import json, re, subprocess, sys, time
+d = sys.path[0]
+sh = lambda *a: subprocess.run(['adb', 'shell', *a], capture_output=True, text=True).stdout
+def ph(op, **m):
+    r = subprocess.run([d + '/ph', op, json.dumps(m)], capture_output=True, text=True).stdout or '{}'
+    try: return json.loads(r.splitlines()[0])
+    except Exception: return {}
+face = lambda: ph('face').get('face', '?')
+AX = ((47, 9), (53, 1079), (54, 2339), (57, 65535))
+reg = {"id": 1, "command": "register", "name": "LT Touch", "vid": 6421, "pid": 1, "bus": "usb",
+       "configuration": [{"type": 100, "data": [1, 3]}, {"type": 101, "data": [330, 325]}, {"type": 103, "data": [47, 53, 54, 57]}, {"type": 110, "data": [1]}],
+       "abs_info": [{"code": c, "info": {"value": 0, "minimum": 0, "maximum": m, "fuzz": 0, "flat": 0, "resolution": 0}} for c, m in AX]}
+p = subprocess.Popen(['adb', 'shell', 'uinput', '-'], stdin=subprocess.PIPE, text=True)
+def out(*l):
+    for x in l: p.stdin.write(json.dumps(x) + '\n')
+    p.stdin.flush()
+n = 0
+def finger(*pts, ms=60):
+    """A finger along the points: one point is a press."""
+    global n; n += 1
+    out({"id": 1, "command": "inject", "events": [3, 47, 0, 3, 57, n, 3, 53, pts[0][0], 3, 54, pts[0][1], 1, 330, 1, 0, 0, 0]})
+    for x, y in pts[1:]: time.sleep(.016); out({"id": 1, "command": "inject", "events": [3, 53, x, 3, 54, y, 0, 0, 0]})
+    time.sleep(ms / 1000); out({"id": 1, "command": "inject", "events": [3, 57, -1, 1, 330, 0, 0, 0, 0]})
+def log(): return [l.split('overform :', 1)[-1].strip() for l in sh('logcat', '-d', '-s', 'overform').splitlines() if 'overform' in l]
+def wait(what, sec):
+    t = time.time()
+    while time.time() - t < sec:
+        f = face()
+        if f.startswith(what): return time.time() - t, f
+        time.sleep(.12)
+    return None, face()
+out(reg); time.sleep(1.5)
+KEY = (400, 1500); BLANK = (300, 420); bad = 0
+def say(name, ok, text):
+    global bad; bad += not ok; print(f'{name}: {"ok" if ok else "BAD"} {text}', flush=True)
+for case in sys.argv[1:] or ['key', 'blank', 'more', 'swipe', 'pause', 'hand']:
+    ph('cancel'); time.sleep(.4); ph('dismiss'); time.sleep(.3)
+    if case == 'hand':
+        ph('begin', text='Открой калькулятор, очисти его и передай экран мне: я сам нажму на нём одну цифру. Потом умножь её на 3 и скажи ответ')
+        t, f = wait('Together', 25)
+        if t is None: say(case, False, 'did not ask: ' + f[:120]); continue
+        time.sleep(1); finger(KEY); back, _ = wait('Work', 9); end, o = wait('Over', 25)
+        say(case, t is not None and back is not None and '24' in o, f'{f[:110]} | went on after {back} | {o[:110]}'); continue
+    ph('begin', text='Посчитай на калькуляторе по очереди: 123456*789, 5555*777, 98765*432, 2468*1357, 8642*975. Покажи все ответы')
+    if wait('Work', 6)[0] is None: say(case, False, 'did not start ' + face()[:80]); continue
+    time.sleep(7); subprocess.run(['adb', 'logcat', '-c'])
+    if case == 'blank':
+        finger(BLANK); t, f = wait('Pause', 3); say(case, t is not None, f'{f[:70]} | {[l for l in log() if l.startswith("help")]}')
+    elif case == 'key':
+        finger(KEY); t, f = wait('Together', 2); h = [l for l in log() if l.startswith('help')]
+        back, g = wait('Work', 9); say(case, t is not None and back is not None and ' AGAIN' not in str(h), f'ribbon after {t}, went on after {back} | {h} | {g[:60]}')
+    elif case == 'more':
+        finger(KEY); wait('Together', 2); t0 = time.time()
+        for _ in range(3): time.sleep(1.6); finger(KEY)
+        early = not face().startswith('Together'); back, g = wait('Work', 12); say(case, not early and back is not None, f'went on {back and time.time() - t0:.1f} s after the first touch, too early: {early}')
+    elif case == 'swipe':
+        finger(*[(540, 1300 - i * 40) for i in range(12)], ms=16); t, f = wait('Together', 2); back, g = wait('Work', 9)
+        say(case, t is not None and back is not None, f'{[l for l in log() if l.startswith("help")]} went on after {back}')
+    elif case == 'pause':
+        finger(KEY); t, f = wait('Together', 2); low = 'low=true' in f
+        s = subprocess.run([d + '/shot', '/tmp/lt-help.png', '1150'], capture_output=True); finger((770, 2120 if low else 190)); t, f = wait('Pause', 2)
+        say(case, t is not None, f'pause from the ribbon: {f[:60]}')
+ph('cancel'); time.sleep(.5); ph('dismiss'); p.stdin.close(); p.terminate(); sh('am', 'force-stop', 'com.sec.android.app.popupcalculator'); print('bad:', bad)

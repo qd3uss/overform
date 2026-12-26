@@ -1,0 +1,14 @@
+services:
+  agent:
+    build: .
+    restart: unless-stopped
+    # The keys belong to whoever ran tools/setup and are readable only by them.
+    user: "${UID:-1000}:${GID:-1000}"
+    env_file: .secrets/env
+    ports: ["29443:29443"]
+    volumes:
+      - ./.secrets/cert.pem:/run/secrets/cert:ro
+      - ./.secrets/key.pem:/run/secrets/key:ro
+      - ./data:/data
+    logging:
+      options: { max-size: 5m, max-file: "3" }

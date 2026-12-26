@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+# Run a task on the phone and show its course: run "text" [seconds]
+import json,re,socket,subprocess,sys,time
+sys.dont_write_bytecode=True
+from lib.env import env
+ser=env('AGENT_SERIAL'); host=env('AGENT_HOST') or sys.exit('set AGENT_HOST in tools/.env'); port=27007
+def conn():
+    subprocess.run(['adb',*(['-s',ser] if ser else []),'forward',f'tcp:{port}','localabstract:overform'],check=True,capture_output=True)
+    s=socket.create_connection(('127.0.0.1',port)); s.settimeout(8); return s,s.makefile()
+s,f=conn()
+def ask(**m): s.sendall((json.dumps(m)+'\n').encode()); return json.loads(f.readline())
+t0=time.time(); lim=float(sys.argv[2]) if len(sys.argv)>2 else 90
+since=subprocess.run(['ssh',host,'date -u "+%Y-%m-%d %H:%M:%S"'],capture_output=True,text=True).stdout.strip()
+if sys.argv[1]!='-': ask(op='cancel'); time.sleep(.4); ask(op='dismiss'); time.sleep(.4); ask(op='begin',text=sys.argv[1])
+last=''
+import re as _r
+t0=time.time(); time.sleep(.3)
+while time.time()-t0<lim:
+    c=ask(op='face')['face']
+    c=_r.sub('(Читаю список|Reading the list): [0-9]+',r'\1',c)
+    if c!=last: print(f'{time.time()-t0:5.1f} {re.sub("since=[0-9]+, ","",c)[:230 if not c.startswith("Over") else 6000]}',flush=True); last=c
+    if not c.startswith(('Work','None','Compose')): break
+    time.sleep(.25)
+print('=== server')
+print(subprocess.run(['ssh',host,f'journalctl -u overform --utc --since "{since}" -o cat --no-pager'],capture_output=True,text=True).stdout[-9000:])

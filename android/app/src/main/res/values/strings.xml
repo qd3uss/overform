@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's name lives only here: change it in this block and it changes everywhere. -->
+<!DOCTYPE resources [
+    <!ENTITY name "Overform">
+]>
+<resources>
+    <string name="app_name">&name;</string>
+    <string name="service_description">&name; sees the screen and taps for you while it works on your task. Touch the screen to help it or to stop it.</string>
+
+    <!-- Working: the line in the island -->
+    <string name="thinking">Thinking</string>
+    <string name="status_offline">No connection, waiting</string>
+    <string name="act_looking">Looking at the screen</string>
+    <string name="act_open">Opening %1$s</string>
+    <string name="act_link">Opening a page</string>
+    <string name="act_tap">Tapping</string>
+    <string name="act_tap_named">Tapping “%1$s”</string>
+    <string name="act_hold">Holding</string>
+    <string name="act_type">Typing “%1$s”</string>
+    <string name="act_scroll">Scrolling</string>
+    <string name="act_read">Reading the list</string>
+    <string name="act_read_count">Reading the list: %1$d</string>
+    <string name="act_look">Taking a closer look</string>
+    <string name="act_wait">Waiting for it to load</string>
+    <string name="act_back">Going back</string>
+    <string name="act_home">To the home screen</string>
+    <string name="act_back_to_row">Going back to that row</string>
+    <string name="act_to_list_start">Going to the top of the list</string>
+    <string name="act_back_to_list_start">Going back to the top of the list</string>
+
+    <!-- Working together: the ribbon -->
+    <string name="together_title">Your turn</string>
+    <string name="together_closed">I’m not looking here. Finish up, I’ll wait</string>
+    <string name="together_typing">Go ahead and type, I’ll wait</string>
+    <string name="together_asked">Do this one yourself, I’ll take it from there</string>
+    <string name="together_soon">I’ll carry on in a moment</string>
+    <string name="together_go_on">Carry on now</string>
+    <string name="together_stop">Stop</string>
+    <string name="together_screen_moved">The screen was just changing. Tap again</string>
+    <string name="together_tap_again">“%1$s”: tap again if you really mean it</string>
+    <string name="together_touch_lost">That tap didn’t get through. Tap again</string>
+
+    <!-- Pause -->
+    <string name="pause_title">Carry on?</string>
+    <string name="pause_yes">Yes, carry on</string>
+    <string name="pause_no">No, stop</string>
+    <string name="pause_hint">Anything to change?</string>
+    <string name="pause_enable_access">Turn on access</string>
+    <string name="pause_screen_off">The screen went off.</string>
+    <string name="pause_call">Phone call.</string>
+    <string name="pause_service_off">The system turned off screen access.</string>
+    <string name="pause_app_hung">The app froze, the screen is yours.</string>
+    <string name="pause_access_back">Screen access is on again.</string>
+    <string name="pause_restarted">The app was restarted.</string>
+    <string name="trouble_no_server">Can’t reach the server. Check your internet.</string>
+    <string name="trouble_server_silent">The server isn’t answering. Everything found so far is saved.</string>
+    <string name="trouble_guard">Couldn’t turn on protection from accidental touches. Try again.</string>
+    <string name="trouble_screen">Couldn’t read the screen.</string>
+
+    <!-- Entering a task -->
+    <string name="compose_listening">Say what to do</string>
+    <string name="compose_not_heard">Didn’t catch that. Say it again or type it</string>
+    <string name="compose_hint">What should I do?</string>
+    <string name="compose_past_tasks">Past tasks</string>
+    <string name="compose_start">Start</string>
+    <string name="mic_off">Turn off the microphone</string>
+    <string name="mic_on">Speak</string>
+    <string name="send">Send</string>
+
+    <!-- Questions and confirmations -->
+    <string name="pill_answer">Answer</string>
+    <string name="pill_continue">Continue</string>
+    <string name="finish_task">End the task</string>
+    <string name="question_answer">Your answer</string>
+    <string name="question_own_answer">Something else</string>
+    <string name="confirm_will_tap">I’ll tap “%1$s”</string>
+    <string name="confirm_yes">Confirm</string>
+    <string name="confirm_no">Don’t</string>
+    <string name="confirm_hint">What to change?</string>
+    <string name="hand_title">Over to you</string>
+    <string name="hand_explain">Do it right on the screen, then I’ll carry on. While you’re busy, I don’t look there.</string>
+    <string name="hand_will_do">I’ll do it now</string>
+    <string name="hand_go_on">Carry on</string>
+    <string name="hand_enough">Stop</string>
+    <string name="hand_hint">Or tell me what to do</string>
+
+    <!-- The result -->
+    <string name="close">Close</string>
+    <string name="result_more_hint">Ask more or carry on</string>
+    <string name="result_copy">Copy</string>
+    <string name="result_copied">Copied</string>
+    <string name="result_share">Share</string>
+    <string name="result_done">Done</string>
+    <string name="result_partial">Partly done</string>
+    <string name="result_failed">Didn’t work out</string>
+    <string name="result_stopped">Stopped</string>
+    <string name="result_changes">What changed on your phone</string>
+    <string name="result_changes_plain">Changed:</string>
+    <string name="duration_min_sec">%1$d min %2$d s</string>
+    <string name="duration_sec">%1$d s</string>
+
+    <!-- Tables in the result -->
+    <string name="table_past_show">Already gone: %1$d</string>
+    <string name="table_past_hide">Hide the ones already gone</string>
+    <string name="table_rest">%1$d more: copy the text to get them all</string>
+    <string name="wait_now">now</string>
+    <string name="wait_min">in %1$d min</string>
+    <string name="wait_hours">in %1$d h</string>
+    <string name="wait_hours_min">in %1$d h %2$d min</string>
+    <string-array name="week_days">
+        <item>Mon</item>
+        <item>Tue</item>
+        <item>Wed</item>
+        <item>Thu</item>
+        <item>Fri</item>
+        <item>Sat</item>
+        <item>Sun</item>
+    </string-array>
+
+    <!-- Past tasks -->
+    <string name="home_access">Access</string>
+    <string name="home_access_partial">Access is incomplete</string>
+    <string name="home_empty">Your past tasks and their answers will be here.</string>
+    <string name="home_tip">Tip: add &name; to the side panel to keep it at hand in any app.</string>
+    <string name="home_new_task">New task</string>
+    <string name="back">Back</string>
+    <string name="history_remove">Delete from history</string>
+    <string name="yesterday">yesterday</string>
+
+    <!-- Setup -->
+    <string name="setup_all_ready">All set</string>
+    <string name="setup_needs">What &name; needs</string>
+    <string name="setup_explain">It sees the screen only while working on your task. Banks, passwords and codes are off limits.</string>
+    <string name="setup_enable">Turn on</string>
+    <string name="setup_start">Start</string>
+    <string name="setup_history">History</string>
+    <string name="setup_known">What I remember about you</string>
+    <string name="setup_forget">Forget</string>
+    <string name="setup_screen">See the screen and tap</string>
+    <string name="setup_screen_why">Accessibility → Installed apps → &name;</string>
+    <string name="setup_mic">Microphone</string>
+    <string name="setup_mic_why">So you can say the task out loud</string>
+    <string name="setup_notes">Notifications</string>
+    <string name="setup_notes_why">To call you when the screen is off and the agent needs an answer</string>
+    <string name="setup_battery">Unrestricted battery use</string>
+    <string name="setup_battery_why">Otherwise the system will put the agent to sleep mid-task</string>
+
+    <!-- Notifications -->
+    <string name="channel_questions">Questions and pauses</string>
+    <string name="channel_results">Results</string>
+    <string name="note_needs_answer">Your answer is needed</string>
+    <string name="note_paused">Paused</string>
+    <string name="note_agent_stopped">The agent has stopped</string>
+    <string name="note_agent_stopped_why">The system turned off screen access. Tap to turn it on.</string>
+</resources>

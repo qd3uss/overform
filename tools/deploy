@@ -1,0 +1,5 @@
+#!/bin/sh
+# Check, upload the server part and restart the service.
+cd "$(dirname "$0")/../server" && npx tsc --noEmit && node --test test/*.test.ts >/dev/null || { echo "the check failed"; exit 1; }
+. ../tools/.env; : "${AGENT_HOST:?set it in tools/.env}"
+COPYFILE_DISABLE=1 tar czf - --no-xattrs src package.json | ssh "$AGENT_HOST" "tar xzf - -C /opt/overform/app && chown -R root:root /opt/overform/app/src && systemctl restart overform && sleep 1 && systemctl is-active overform"

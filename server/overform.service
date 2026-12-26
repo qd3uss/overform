@@ -1,0 +1,25 @@
+[Unit]
+Description=Overform phone agent
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=overform
+WorkingDirectory=/opt/overform/app
+EnvironmentFile=/opt/overform/etc/env
+Environment=PORT=29443 DATA=/opt/overform/data CERT=/opt/overform/etc/cert.pem KEY=/opt/overform/etc/key.pem
+ExecStart=/opt/overform/node --max-old-space-size=220 --disable-warning=ExperimentalWarning src/main.ts
+Restart=always
+RestartSec=2
+MemoryMax=400M
+CPUWeight=50
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/opt/overform/data
+LogRateLimitIntervalSec=30
+LogRateLimitBurst=2000
+
+[Install]
+WantedBy=multi-user.target

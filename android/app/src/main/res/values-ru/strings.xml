@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's name lives only here: change it in this block and it changes everywhere. -->
+<!DOCTYPE resources [
+    <!ENTITY name "Overform">
+]>
+<resources>
+    <string name="app_name">&name;</string>
+    <string name="service_description">&name; видит экран и нажимает за тебя, пока выполняет твою задачу. Коснись экрана, чтобы помочь ему или остановить.</string>
+
+    <!-- Working: the line in the island -->
+    <string name="thinking">Думаю</string>
+    <string name="status_offline">Нет связи, жду</string>
+    <string name="act_looking">Смотрю на экран</string>
+    <string name="act_open">Открываю %1$s</string>
+    <string name="act_link">Открываю страницу</string>
+    <string name="act_tap">Нажимаю</string>
+    <string name="act_tap_named">Нажимаю «%1$s»</string>
+    <string name="act_hold">Удерживаю</string>
+    <string name="act_type">Пишу «%1$s»</string>
+    <string name="act_scroll">Листаю</string>
+    <string name="act_read">Читаю список</string>
+    <string name="act_read_count">Читаю список: %1$d</string>
+    <string name="act_look">Присматриваюсь</string>
+    <string name="act_wait">Жду загрузку</string>
+    <string name="act_back">Возвращаюсь</string>
+    <string name="act_home">На главный экран</string>
+    <string name="act_back_to_row">Возвращаюсь к строке</string>
+    <string name="act_to_list_start">Перехожу к началу списка</string>
+    <string name="act_back_to_list_start">Возвращаюсь к началу списка</string>
+
+    <!-- Working together: the ribbon -->
+    <string name="together_title">Твой ход</string>
+    <string name="together_closed">Сюда я не смотрю. Закончи, я подожду</string>
+    <string name="together_typing">Пиши, я подожду</string>
+    <string name="together_asked">Сделай сам, дальше продолжу я</string>
+    <string name="together_soon">Сейчас продолжу сам</string>
+    <string name="together_go_on">Продолжай сейчас</string>
+    <string name="together_stop">Остановить</string>
+    <string name="together_screen_moved">Экран как раз менялся. Нажми ещё раз</string>
+    <string name="together_tap_again">«%1$s»: нажми ещё раз, если это правда нужно</string>
+    <string name="together_touch_lost">Касание не дошло. Нажми ещё раз</string>
+
+    <!-- Pause -->
+    <string name="pause_title">Продолжить?</string>
+    <string name="pause_yes">Да, продолжай</string>
+    <string name="pause_no">Нет, хватит</string>
+    <string name="pause_hint">Что поправить?</string>
+    <string name="pause_enable_access">Включить доступ</string>
+    <string name="pause_screen_off">Экран погас.</string>
+    <string name="pause_call">Звонок.</string>
+    <string name="pause_service_off">Система выключила доступ к экрану.</string>
+    <string name="pause_app_hung">Приложение подвисло, экран отпущен.</string>
+    <string name="pause_access_back">Доступ к экрану снова включён.</string>
+    <string name="pause_restarted">Приложение перезапускалось.</string>
+    <string name="trouble_no_server">Нет связи с сервером. Проверь интернет.</string>
+    <string name="trouble_server_silent">Сервер долго не отвечает. Всё найденное сохранено.</string>
+    <string name="trouble_guard">Не получилось включить защиту от случайных касаний. Попробуй ещё раз.</string>
+    <string name="trouble_screen">Не получилось прочитать экран.</string>
+
+    <!-- Entering a task -->
+    <string name="compose_listening">Говори, что сделать</string>
+    <string name="compose_not_heard">Не расслышал. Скажи ещё раз или напиши</string>
+    <string name="compose_hint">Что сделать?</string>
+    <string name="compose_past_tasks">Прошлые задачи</string>
+    <string name="compose_start">Начать</string>
+    <string name="mic_off">Выключить микрофон</string>
+    <string name="mic_on">Говорить</string>
+    <string name="send">Отправить</string>
+
+    <!-- Questions and confirmations -->
+    <string name="pill_answer">Ответить</string>
+    <string name="pill_continue">Продолжить</string>
+    <string name="finish_task">Закончить задачу</string>
+    <string name="question_answer">Ответ</string>
+    <string name="question_own_answer">Свой ответ</string>
+    <string name="confirm_will_tap">Нажму «%1$s»</string>
+    <string name="confirm_yes">Подтвердить</string>
+    <string name="confirm_no">Не надо</string>
+    <string name="confirm_hint">Что изменить?</string>
+    <string name="hand_title">Теперь ты</string>
+    <string name="hand_explain">Сделай это прямо на экране, дальше продолжу сам. Пока ты занят, я туда не смотрю.</string>
+    <string name="hand_will_do">Сейчас сделаю</string>
+    <string name="hand_go_on">Продолжай</string>
+    <string name="hand_enough">Хватит</string>
+    <string name="hand_hint">Или скажи, что делать</string>
+
+    <!-- The result -->
+    <string name="close">Закрыть</string>
+    <string name="result_more_hint">Уточнить или продолжить</string>
+    <string name="result_copy">Скопировать</string>
+    <string name="result_copied">Скопировано</string>
+    <string name="result_share">Поделиться</string>
+    <string name="result_done">Готово</string>
+    <string name="result_partial">Готово не всё</string>
+    <string name="result_failed">Не вышло</string>
+    <string name="result_stopped">Остановлено</string>
+    <string name="result_changes">Что изменилось на телефоне</string>
+    <string name="result_changes_plain">Изменено:</string>
+    <string name="duration_min_sec">%1$d мин %2$d с</string>
+    <string name="duration_sec">%1$d с</string>
+
+    <!-- Tables in the result -->
+    <string name="table_past_show">Уже прошли: %1$d</string>
+    <string name="table_past_hide">Свернуть прошедшие</string>
+    <string name="table_rest">Ещё %1$d: в копии текста есть все</string>
+    <string name="wait_now">сейчас</string>
+    <string name="wait_min">через %1$d мин</string>
+    <string name="wait_hours">через %1$d ч</string>
+    <string name="wait_hours_min">через %1$d ч %2$d мин</string>
+    <string-array name="week_days">
+        <item>Пн</item>
+        <item>Вт</item>
+        <item>Ср</item>
+        <item>Чт</item>
+        <item>Пт</item>
+        <item>Сб</item>
+        <item>Вс</item>
+    </string-array>
+
+    <!-- Past tasks -->
+    <string name="home_access">Доступ</string>
+    <string name="home_access_partial">Доступ не полный</string>
+    <string name="home_empty">Здесь будут прошлые задачи и ответы на них.</string>
+    <string name="home_tip">Совет: вынеси &name; в боковую панель, и он будет под рукой в любом приложении.</string>
+    <string name="home_new_task">Новая задача</string>
+    <string name="back">Назад</string>
+    <string name="history_remove">Удалить из истории</string>
+    <string name="yesterday">вчера</string>
+
+    <!-- Setup -->
+    <string name="setup_all_ready">Всё готово</string>
+    <string name="setup_needs">Что нужно &name;</string>
+    <string name="setup_explain">Он видит экран, только пока делает твою задачу. Банки, пароли и коды для него закрыты.</string>
+    <string name="setup_enable">Включить</string>
+    <string name="setup_start">Начать</string>
+    <string name="setup_history">История</string>
+    <string name="setup_known">Запомнил о тебе</string>
+    <string name="setup_forget">Забыть</string>
+    <string name="setup_screen">Видеть экран и нажимать</string>
+    <string name="setup_screen_why">Специальные возможности → Установленные приложения → &name;</string>
+    <string name="setup_mic">Микрофон</string>
+    <string name="setup_mic_why">Чтобы говорить задачу голосом</string>
+    <string name="setup_notes">Уведомления</string>
+    <string name="setup_notes_why">Позвать тебя, если экран погас, а агенту нужен ответ</string>
+    <string name="setup_battery">Работа без ограничений</string>
+    <string name="setup_battery_why">Иначе система усыпит агента посреди задачи</string>
+
+    <!-- Notifications -->
+    <string name="channel_questions">Вопросы и паузы</string>
+    <string name="channel_results">Результаты</string>
+    <string name="note_needs_answer">Нужен ответ</string>
+    <string name="note_paused">На паузе</string>
+    <string name="note_agent_stopped">Агент остановлен</string>
+    <string name="note_agent_stopped_why">Система выключила доступ к экрану. Нажми, чтобы включить.</string>
+</resources>

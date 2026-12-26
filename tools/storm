@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+# Failures in the middle of work: storm [failure name ...]. The task is harmless, on the calculator; after each failure we see how it ended.
+import json,subprocess,sys,time
+sys.dont_write_bytecode=True
+from lib.env import env
+d=sys.path[0]; HOST=env('AGENT_HOST') or sys.exit('set AGENT_HOST in tools/.env'); PKG='io.github.qd3uss.overform'
+adb=lambda *a: subprocess.run(['adb','shell',*a],capture_output=True,text=True).stdout.strip()
+ssh=lambda c: subprocess.run(['ssh',HOST,c],capture_output=True,text=True).stdout.strip()
+def ph(op,**m):
+    r=subprocess.run([d+'/ph',op,json.dumps(m)],capture_output=True,text=True).stdout or '{}'
+    try: return json.loads(r.splitlines()[0])
+    except Exception: return {}
+face=lambda: ph('face').get('face','?')
+TASK='Посчитай на калькуляторе по очереди: 123456*789, 5555*777, 98765*432, 2468*1357. Покажи все четыре ответа'
+WANT=('97 406 784','4 316 235','42 666 480','3 349 076')
+def outage():  ssh('systemctl stop overform; sleep 14; systemctl start overform')
+def cut():     ssh("ss -K state established sport = :29443 >/dev/null")
+def restart(): ssh('systemctl restart overform')
+def home():    adb('input','keyevent','KEYCODE_HOME')
+def app():     adb('run-as',PKG,'kill','-9',adb('pidof',PKG))
+def dark():    ph('dark')
+CASES=dict(cut=(cut,False),restart=(restart,False),outage=(outage,False),home=(home,False),app=(app,True),dark=(dark,True))
+for name in sys.argv[1:] or CASES:
+    act,paused=CASES[name]
+    ph('cancel'); time.sleep(.5); ph('dismiss'); time.sleep(.5); ph('begin',text=TASK); time.sleep(8)
+    f=face(); t=time.time()
+    if not f.startswith('Work'): print(name,'did not start:',f[:120]); continue
+    act(); time.sleep(3 if not paused else 6)
+    if paused:
+        f=face(); print(f'{name}: after the failure {f[:150]}',flush=True)
+        if not f.startswith('Pause'): print('  BAD: expected a pause'); continue
+        ph('resume')
+    while time.time()-t<110 and (f:=face())[:4] in ('Work','?','None'): time.sleep(1.5)
+    ok=f.startswith('Over') and all(w in f.replace('\u00a0',' ').replace('\u202f',' ') for w in WANT)
+    print(f'{name}: {"ok" if ok else "BAD"} in {time.time()-t:.0f} s',f[:0 if ok else 500],flush=True)
+ph('dismiss')

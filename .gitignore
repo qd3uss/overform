@@ -1,0 +1,13 @@
+.secrets/
+.env
+data/
+build/
+.gradle/
+.kotlin/
+.idea/
+node_modules/
+local.properties
+tools/.env
+__pycache__/
+*.log
+.DS_Store

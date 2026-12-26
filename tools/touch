@@ -1,0 +1,23 @@
+#!/usr/bin/env python3
+# A real touch in the middle of work: touch "task" [times]. After the touch there must be no press by the agent.
+import json,random,subprocess,sys,time,threading
+d=sys.path[0]; sh=lambda *a: subprocess.run(['adb','shell',*a],capture_output=True,text=True).stdout
+def ph(op,**m): return json.loads((subprocess.run([d+'/ph',op,json.dumps(m)],capture_output=True,text=True).stdout or '{}').splitlines()[0])
+reg=json.dumps({"id":1,"command":"register","name":"LT Touch","vid":6421,"pid":1,"bus":"usb","configuration":[{"type":100,"data":[1,3]},{"type":101,"data":[330,325]},{"type":103,"data":[47,53,54,57]},{"type":110,"data":[1]}],"abs_info":[{"code":c,"info":{"value":0,"minimum":0,"maximum":m,"fuzz":0,"flat":0,"resolution":0}} for c,m in ((47,9),(53,1079),(54,2339),(57,65535))]})
+p=subprocess.Popen(['adb','shell','uinput','-'],stdin=subprocess.PIPE,text=True)
+def out(*l):
+    for x in l: p.stdin.write((x if isinstance(x,str) else json.dumps(x))+'\n')
+    p.stdin.flush()
+out(reg); time.sleep(1.5); subprocess.run(['adb','logcat','-c'])
+ph('cancel'); time.sleep(.3); ph('dismiss'); time.sleep(.3); ph('begin',text=sys.argv[1]); time.sleep(4)
+bad=0; n=int(sys.argv[2]) if len(sys.argv)>2 else 6
+for i in range(n):
+    time.sleep(random.uniform(1.2,3.2)); f=ph('face')['face']
+    if not f.startswith('Work'): print('not working:',f[:160]); break
+    out({"id":1,"command":"inject","events":[3,47,0,3,57,i+1,3,53,540,3,54,700,1,330,1,0,0,0]},{"id":1,"command":"delay","duration":60},{"id":1,"command":"inject","events":[3,57,-1,1,330,0,0,0,0]})
+    time.sleep(1.6); f=ph('face')['face']; log=[l for l in sh('logcat','-d','-s','overform').splitlines() if 'overform' in l]
+    k=max([j for j,l in enumerate(log) if 'touch,' in l] or [-1]); after=[l for l in log[k+1:] if 'press' in l]
+    ok=f.startswith('Pause') and k>=0 and not after; bad+=not ok
+    print(f'{i+1}: {"ok" if ok else "BAD"} {f[:60]} | {log[k][6:18]} {log[k][-14:]} | after: {after[:2]}',flush=True)
+    ph('resume'); subprocess.run(['adb','logcat','-c'])
+ph('cancel'); p.stdin.close(); p.terminate(); print('bad:',bad)

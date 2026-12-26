@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="signal">#FF6B1A</color>
+    <color name="card">#101114</color>
+    <style name="Ghost" parent="@android:style/Theme.NoDisplay" />
+    <style name="Home" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/card</item>
+        <item name="android:colorAccent">@color/signal</item>
+        <item name="android:windowSplashScreenBackground">@color/card</item>
+    </style>
+</resources>
