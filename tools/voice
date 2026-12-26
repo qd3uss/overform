@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+# Check dictation without a sound in the room: voice recording.wav (16 kHz, mono, 16 bit). The recording goes into the app instead of the microphone. Nothing is started.
+import base64, json, subprocess, sys, time, wave
+def ph(op, **m): return json.loads(subprocess.run([sys.path[0] + '/ph', op, json.dumps(m)], capture_output=True, text=True).stdout or '{}')
+w = wave.open(sys.argv[1]); pcm = w.readframes(w.getnframes()); sec = len(pcm) / 32000
+assert (w.getframerate(), w.getnchannels(), w.getsampwidth()) == (16000, 1, 2), 'needs 16 kHz, mono, 16 bit'
+ph('tape', pcm=base64.b64encode(pcm).decode()); ph('dismiss'); time.sleep(.4); ph('summon'); t = time.time(); last = ''
+while time.time() - t < sec + 4:
+    h = ph('heard').get('heard', '')
+    if h != last: print(f'{time.time() - t:5.1f} {h}', flush=True); last = h
+    time.sleep(.15)
+ph('tape'); ph('dismiss')
