@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import type { Server } from "node:http";
-import type { Down, Screen } from "../src/protocol.ts";
+import type { AppInfo, Down, Screen } from "../src/protocol.ts";
 import type { Plan } from "../src/prompts.ts";
 import { answer, asked, startModel, tick, until, who, say } from "./fake.ts";
 
@@ -16,7 +16,7 @@ const plan = (o: Partial<Plan> = {}): Plan => ({ title: "Проба", kind: "sim
 let h = 0;
 const screen = (text: string, o: Partial<Screen> = {}): Screen => ({ v: 1, app: "Магазин", pkg: "shop", title: "Заказы", text, hash: `h${++h}`, kb: false, loading: false, now: "суббота", ...o });
 const verdict = (o: object = {}) => JSON.stringify({ ok: true, missing: [], status: "done", headline: "Готово", details: [], tables: [], changes: [], remember: [], proof: "", ...o });
-function make(p = plan(), apps = [{ name: "Магазин", pkg: "shop" }]) {
+function make(p = plan(), apps: AppInfo[] = [{ name: "Магазин", pkg: "shop" }]) {
   const out: Down[] = [], saved: any[] = [];
   const t = new T.Task("test-task", { send: (m) => out.push(m), save: (e) => saved.push(structuredClone(e)), trace: () => {}, remember: () => {} }, apps);
   t.begin("найди заказ", p, "суббота");
@@ -586,6 +586,15 @@ test("no app with such a name: similar ones are suggested by the rare word", asy
   await t.turn(0, [], screen("1 btn А"));
   assert.match(text(asked[1]!.messages.at(-1)), /Similar: Я\.Электрички, Электрички Туту, Яндекс/);
   assert.equal(of("do").length, 1);
+});
+
+test("an app is found by its English name, and a wrong name leads to the planned app", async () => {
+  let k = 0;
+  answer(() => k++ ? "> ok\nopen Calculator" : "> x\nopen Sums");
+  const { t, of } = make({ ...plan(), apps: ["Калькулятор"] }, [{ name: "Калькулятор", pkg: "calc", aka: "Calculator" }, { name: "Часы", pkg: "clock" }]);
+  await t.turn(0, [], screen("1 btn А"));
+  assert.match(text(asked[1]!.messages.at(-1)), /"Sums" is not installed\. Similar: Калькулятор/);
+  assert.equal((of("do")[0]!.act as { app?: string }).app, "Калькулятор");
 });
 
 test("an ad in the middle of a list does not break off the reading", async () => {

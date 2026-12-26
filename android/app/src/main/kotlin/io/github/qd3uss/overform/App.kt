@@ -12,5 +12,7 @@ class App : Application() {
     /** What counts as irreversible. Outlives the service: without these rules nothing may be pressed. */
     @Volatile var rules: Rules? = null
 
+    override fun onCreate() { super.onCreate(); apps.warm() }
+
     companion object { fun get(c: Context) = c.applicationContext as App }
 }

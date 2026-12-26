@@ -62,7 +62,8 @@ export type Act =
   | { op: "read"; at?: Target; dir: "down" | "up" | "both"; until?: string; max: number; pictures?: boolean; first?: boolean; /** Read even if this list has been read already. */ again?: boolean }
   | { op: "look"; at: Target };
 
-export interface AppInfo { name: string; pkg: string; closed?: boolean }
+/** aka: the English name, when the phone shows another one. */
+export interface AppInfo { name: string; pkg: string; closed?: boolean; aka?: string }
 
 /** Phone → server. */
 /** prefs: show what is remembered, drop: forget one line. */

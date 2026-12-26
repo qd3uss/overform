@@ -503,7 +503,11 @@ export class Task {
       const el = at && "id" in at ? screenLine(screen, at.id) : undefined;
       if (at && "id" in at && !el) { closed = true; notes.push(`There is no element ${at.id} on this screen`); this.badRow++; return; }
       const label = l.act.op === "link" ? l.act.url : el?.label ?? (at && "text" in at ? at.text : "");
-      if (l.act.op === "open" && !this.appByName(l.act.app)) { closed = true; notes.push(`App "${l.act.app}" is not installed. Similar: ${this.similar(l.act.app).join(", ") || "none"}`); return; }
+      if (l.act.op === "open") {
+        const app = this.appByName(l.act.app);
+        if (!app) { closed = true; notes.push(`App "${l.act.app}" is not installed. Similar: ${this.similar(l.act.app).join(", ") || this.led.apps.filter((a) => this.appByName(a)).join(", ") || "none"}`); return; }
+        l.act.app = app.name;
+      }
       // Little text on the screen is usually a dialog with a question: it tells what "Yes" means.
       const risk = danger(l.act, label, screen.text.length < 1600 ? screen.text : "") ?? (l.act.op === "link" && !this.known(l.act.url, screen) ? "open" : undefined);
       if (l.why !== undefined || risk) {
@@ -956,7 +960,10 @@ export class Task {
   /** The command as it stays in the history. There are several identical labels on the screen: the place tells which one it is. */
   private wrote(s: { act: Act; label: string; spot?: string }): string { return show(this.named(s)) + (s.spot && (s.act.op === "tap" || s.act.op === "hold") ? ` ${s.spot}` : ""); }
   private named(s: { act: Act; label: string }): Act { return s.label && "at" in s.act ? ({ ...s.act, label: clip(s.label, 60) } as Act) : s.act; }
-  private appByName(name: string) { const q = norm(name); return this.apps.find((a) => norm(a.name) === q || a.pkg === name) ?? this.apps.find((a) => norm(a.name).startsWith(q)); }
+  private appByName(name: string) {
+    const q = norm(name);
+    return this.apps.find((a) => norm(a.name) === q || a.pkg === name) ?? this.apps.find((a) => a.aka && norm(a.aka) === q) ?? this.apps.find((a) => norm(a.name).startsWith(q));
+  }
   /** Similar names: the more words in common, the higher. "Яндекс Электрички" must lead to "Я.Электрички". */
   private similar(name: string) {
     const parts = (t: string) => norm(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 2).map((w) => w.slice(0, 6)), q = parts(name);

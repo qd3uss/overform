@@ -3,16 +3,37 @@ package io.github.qd3uss.overform
 import android.content.Context
 import android.content.Intent
 import android.content.pm.LauncherApps
+import android.content.res.Configuration
 import android.os.Process
+import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
+import kotlin.concurrent.thread
 
 /** Installed apps of the personal profile. The work profile and the secure folder are left alone. */
 class Apps(private val ctx: Context) {
-    class App(val name: String, val pkg: String, val closed: Boolean)
+    /** [aka]: the English name, if the phone shows another one. A request in English is about "Calculator", whatever the icon says. */
+    class App(val name: String, val pkg: String, val closed: Boolean, val aka: String?)
 
     /** Closed apps that the person named themselves in the current task. */
     @Volatile var allowed: Set<String> = emptySet()
     @Volatile private var cache: List<App> = emptyList()
     @Volatile private var readAt = 0L
+    private val english = ConcurrentHashMap<String, String>()
+
+    /** Opening the resources of every app takes a second or two, so it is done once, ahead of time and on the side. */
+    fun warm() {
+        if (Locale.getDefault().language == "en") return
+        thread(name = "app names", priority = Thread.MIN_PRIORITY) {
+            for (a in all()) english.computeIfAbsent(a.pkg) { inEnglish(it) }
+            readAt = 0
+        }
+    }
+
+    private fun inEnglish(pkg: String): String = runCatching {
+        val info = ctx.packageManager.getApplicationInfo(pkg, 0)
+        val c = Configuration(ctx.resources.configuration).apply { setLocale(Locale.ENGLISH) }
+        if (info.labelRes == 0) "" else ctx.createPackageContext(pkg, 0).createConfigurationContext(c).getString(info.labelRes).flat()
+    }.getOrDefault("")
 
     fun all(): List<App> {
         val now = System.currentTimeMillis()
@@ -20,7 +41,8 @@ class Apps(private val ctx: Context) {
             val la = ctx.getSystemService(LauncherApps::class.java)
             cache = la.getActivityList(null, Process.myUserHandle())
                 .filter { it.applicationInfo.packageName != ctx.packageName }
-                .map { App(it.label.toString().flat(), it.applicationInfo.packageName, private(it.applicationInfo.packageName, it.label.toString())) }
+                .map { App(it.label.toString().flat(), it.applicationInfo.packageName, private(it.applicationInfo.packageName, it.label.toString()),
+                    english[it.applicationInfo.packageName]?.takeIf { e -> e.isNotBlank() && !e.equals(it.label.toString().flat(), true) }) }
                 .distinctBy { it.pkg + it.name }.sortedBy { it.name.lowercase() }
             readAt = now
         }

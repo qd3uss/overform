@@ -84,7 +84,7 @@ class Link(private val ctx: Context) {
             override fun onOpen(w: WebSocket, r: Response) {
                 val app = App.get(ctx)
                 val apps = JSONArray()
-                for (a in app.apps.all()) apps.put(JSONObject().put("name", a.name).put("pkg", a.pkg).apply { if (a.closed) put("closed", true) })
+                for (a in app.apps.all()) apps.put(JSONObject().put("name", a.name).put("pkg", a.pkg).apply { if (a.closed) put("closed", true); a.aka?.let { put("aka", it) } })
                 w.send(JSONObject().put("t", "hello").put("token", BuildConfig.DEVICE_TOKEN).put("device", android.os.Build.MODEL)
                     .put("apps", apps).put("tz", TimeZone.getDefault().id).put("now", clock()).put("lang", java.util.Locale.getDefault().language).apply { app.engine.taskId?.let { put("task", it) } }.toString())
             }
