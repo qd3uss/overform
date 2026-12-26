@@ -2,6 +2,17 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
+## [Unreleased]
+
+### Fixed
+
+- An app is found by its English name when the phone runs in another language: "Calculator" opens "Калькулятор" instead of a search on the web.
+
+### Changed
+
+- The touch test makes no touch unless a calculator is on the screen.
+- undici 8, TypeScript 7.
+
 ## [0.1.0] - 2026-12-26
 
 The first public version.
