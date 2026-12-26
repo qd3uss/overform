@@ -141,6 +141,7 @@ export class Task {
     this.epoch = epoch;
     if (this.waiting && !say) { this.rest("waiting"); return this.sendAsk(); }
     delete this.waiting;
+    const what = (did ?? []).map((x) => clip(String(x), 80)).slice(0, 10).join(", ");
     if (say) this.told(`The user stopped the agent and said: ${say}`, say);
     this.guideReason = say ? "the user corrected the task" : ""; this.byUser = !!say; delete this.read;
     this.run();
@@ -151,9 +152,9 @@ export class Task {
     if (helped) {
       this.deafs = 0; this.idle = 0; this.repeats.clear();
       this.carefulTill = Math.max(this.carefulTill, this.steps + 1);
-      const what = did.map((x) => clip(String(x), 80)).slice(0, 10).join(", ");
       this.addNote(`THE USER HELPED BY HAND just now${what ? ` and did this: ${what}` : ""}. This is the user's own will: do not undo it and do not repeat it. See on the new screen what it changed and go on with the task from here.`);
-    } else if (!say) this.addNote("The user paused the agent and may have changed the screen by hand. Look at it afresh.");
+    } else if (what) this.addNote(`Before saying it the user did this by hand: ${what}. Do not undo it.`);
+    else if (!say) this.addNote("The user paused the agent and may have changed the screen by hand. Look at it afresh.");
     this.checkpoint();
     this.host.send({ t: "look", id: this.id, epoch });
   }
@@ -203,7 +204,7 @@ export class Task {
       this.told(`Question: ${w.text} Answer: ${text}`, text);
       this.addNote(`The user answered "${text}" to "${w.text}".`);
     } else if (w.kind === "hand") {
-      this.addNote(`The user did their part by hand just now and gave the screen back${text ? `, saying: ${text}` : ""}. What you see on it is the result, even if it looks like before: take it as done and go on. Ask again only if the task clearly cannot go on.`);
+      this.addNote(`You asked the user: "${clip(w.text, 200)}". They have just done it by hand and gave the screen back${text ? `, saying: ${text}` : ""}. The screen below is AFTER that. Whatever is new on it is their doing, the very thing you asked for: use it, do not clear or undo it. If it looks like before, take it as done all the same and go on. Ask again only if the task clearly cannot go on.`);
       if (text) this.told(text);
     } else if (text === "yes") {
       this.led.changes.push({ text: w.text, state: "going", step: this.steps });

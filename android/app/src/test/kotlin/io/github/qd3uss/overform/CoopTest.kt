@@ -18,6 +18,11 @@ class CoopTest {
         assertEquals(AGAIN, Coop.verdict(live = false, danger = false, moved = true, messy = false, swipe = false, was = true))
     }
 
+    @Test fun `a touch on the agent is a word to it, whatever lies under it`() {
+        for (live in listOf(true, false)) for (danger in listOf(true, false)) for (moved in listOf(true, false)) for (messy in listOf(true, false))
+            assertEquals(TALK, Coop.verdict(live, danger, moved, messy, swipe = false, agent = true))
+    }
+
     @Test fun `patience grows and has a limit`() {
         assertEquals(3000, Coop.patience(1, false, false, false)); assertEquals(3600, Coop.patience(2, false, false, false)); assertEquals(5400, Coop.patience(50, false, false, false))
     }

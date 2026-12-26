@@ -123,7 +123,7 @@ fun Scene(stage: Stage, engine: Engine) {
                 face is Face.Work,
                 enter = fadeIn(tween(160)) + scaleIn(spring(0.68f, 420f), 0.7f) + slideInVertically(spring(0.75f, 420f)) { -it },
                 exit = fadeOut(tween(140)) + scaleOut(tween(160), 0.85f) + slideOutVertically(tween(180)) { -it / 2 },
-            ) { last?.let { Island(it, engine) } }
+            ) { last?.let { Island(it, stage, engine) } }
         }
         val with = (face as? Face.Together)?.takeIf { !it.hushed }
         var lent by remember { mutableStateOf<Face.Together?>(null) }
@@ -183,14 +183,16 @@ private fun Touch(m: Stage.Mark) {
 }
 
 @Composable
-private fun Island(f: Face.Work, engine: Engine) {
+private fun Island(f: Face.Work, stage: Stage, engine: Engine) {
     val ctx = LocalContext.current
     var now by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
     LaunchedEffect(Unit) { while (true) { now = SystemClock.elapsedRealtime(); delay(500) } }
     var seen by remember { mutableIntStateOf(f.at) }
     LaunchedEffect(f.at) { if (f.at > seen && seen > 0) Buzz.goal(ctx); seen = f.at }
+    val spare = with(androidx.compose.ui.platform.LocalDensity.current) { 8.dp.roundToPx() }
     Row(
-        Modifier.widthIn(max = 340.dp).clip(RoundedCornerShape(26.dp)).background(Ink.card).animateContentSize(spring(0.8f, 500f)).padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+        Modifier.onGloballyPositioned { c -> val b = c.boundsInWindow(); stage.island = android.graphics.Rect(b.left.toInt() - spare, b.top.toInt() - spare, b.right.toInt() + spare, b.bottom.toInt() + spare) }
+            .widthIn(max = 340.dp).clip(RoundedCornerShape(26.dp)).background(Ink.card).animateContentSize(spring(0.8f, 500f)).padding(start = 12.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
         Arrangement.spacedBy(11.dp), Alignment.CenterVertically,
     ) {
         Ring(f, engine)
@@ -202,6 +204,8 @@ private fun Island(f: Face.Work, engine: Engine) {
         }
         val s = ((now - f.since) / 1000).coerceAtLeast(0)
         Words("%d:%02d".format(s / 60, s % 60), Type.digits, color = Ink.faint)
+        // A sign that it can be touched and told something.
+        Glyph(Sign.TALK, Ink.soft, 17.dp, weight = 1.9f)
     }
 }
 
@@ -230,7 +234,7 @@ private fun Ribbon(f: Face.Together, low: Boolean, stage: Stage, engine: Engine)
         }.widthIn(max = 380.dp).clip(shape).background(Ink.card).border(1.dp, Ink.line, shape)
             .pointerInput(low) { detectVerticalDragGestures { _, d -> if (if (low) d < -6 else d > 6) engine.flip() } }
             .animateContentSize(spring(0.85f, 600f)).padding(6.dp),
-        Arrangement.spacedBy(12.dp), Alignment.CenterVertically,
+        Arrangement.spacedBy(10.dp), Alignment.CenterVertically,
     ) {
         Box(Modifier.press(label = stringResource(R.string.together_go_on)) { engine.goOn() }.size(48.dp), Alignment.Center) {
             Canvas(Modifier.fillMaxSize().padding(3.dp)) {
@@ -243,6 +247,10 @@ private fun Ribbon(f: Face.Together, low: Boolean, stage: Stage, engine: Engine)
         Column(Modifier.weight(1f, false)) {
             Words(title, Type.button.copy(fontSize = 15.sp, lineHeight = 19.sp), lines = if (f.ask != null) 3 else 1)
             Words(sub, Type.small, color = if (f.note.isNotEmpty()) Ink.warn else Ink.soft, lines = 2)
+        }
+        // While we ask to do something or to tap again, the words need the room; the pause card has the same line to write in.
+        if (f.ask == null && f.note.isEmpty()) Box(Modifier.press { engine.talk() }.clip(RoundedCornerShape(24.dp)).background(Ink.raised).height(48.dp).padding(horizontal = 14.dp), Alignment.Center) {
+            Words(stringResource(R.string.together_tell), Type.button.copy(fontSize = 14.sp, lineHeight = 18.sp), color = Ink.text, lines = 1)
         }
         Round(Sign.PAUSE, stringResource(R.string.together_stop), size = 48.dp) { engine.interrupt(Why.TOUCH) }
     }
@@ -424,9 +432,12 @@ private fun Wave(dict: Dictation) {
     }
 }
 
+/** How the line begins: waits to be touched, listens at once, or takes over the keyboard that is already open. */
+private enum class Start { NONE, VOICE, KEYS }
+
 /** The "say or type" line: a correction on pause, an answer of your own, a follow-up to the result. */
 @Composable
-private fun Say(hint: String, stage: Stage, onText: (String) -> Unit = {}, onSend: (String) -> Unit) {
+private fun Say(hint: String, stage: Stage, onText: (String) -> Unit = {}, start: Start = Start.NONE, onSend: (String) -> Unit) {
     val ctx = LocalContext.current
     val dict = remember { Dictation(ctx) }
     val listening by dict.on.collectAsState()
@@ -436,6 +447,7 @@ private fun Say(hint: String, stage: Stage, onText: (String) -> Unit = {}, onSen
     val kb = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
     Speech(dict, text.text) { text = TextFieldValue(it, TextRange(it.length)); onText(it) }
+    LaunchedEffect(Unit) { when (start) { Start.VOICE -> dict.start(); Start.KEYS -> { delay(60); runCatching { focus.requestFocus() } } else -> {} } }
     LaunchedEffect(text.text, listening) { stage.draft = text.text.isNotBlank() || listening }
     DisposableEffect(Unit) { onDispose { dict.cancel(); stage.hold(false); stage.draft = false } }
     fun send() { scope.launch { dict.finish()?.let { delay(30) }; val t = text.text.trim(); if (t.isNotEmpty()) { fm.clearFocus(); stage.hold(false); onSend(t) } } }
@@ -479,19 +491,29 @@ private fun Pause(f: Face.Pause, stage: Stage, engine: Engine) {
     var typed by remember { mutableStateOf("") }
     Column(Modifier.padding(16.dp)) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
-            Words(stringResource(R.string.pause_title), Type.big)
+            Words(stringResource(if (f.talk) R.string.talk_title else R.string.pause_title), Type.big)
             Spacer(Modifier.height(6.dp))
             Words(f.goal.ifEmpty { f.title }, Type.body, color = Ink.soft, lines = 2)
             if (f.note.isNotEmpty()) { Spacer(Modifier.height(4.dp)); Words(f.note, Type.small, color = Ink.warn) }
+        }
+        // The keyboard of the app under the card is still open: from now on it writes to us, not there.
+        val line = @Composable { Say(stringResource(if (f.talk) R.string.talk_hint else R.string.pause_hint), stage, { typed = it }, if (f.typing) Start.KEYS else if (f.talk) Start.VOICE else Start.NONE) { engine.carryOn(it) } }
+        if (f.talk) {
+            Spacer(Modifier.height(18.dp)); line()
+            Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
+                Btn(stringResource(R.string.hand_go_on), false, 1.35f, armed) { engine.carryOn(typed.trim().ifEmpty { null }) }
+                Btn(stringResource(R.string.hand_enough), false, enabled = armed) { engine.cancel() }
+            }
+            return@Column
         }
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
             if (f.why == Why.SERVICE) {
                 val ctx = LocalContext.current
                 Btn(stringResource(R.string.pause_enable_access), true) { ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            } else Btn(stringResource(R.string.pause_yes), true, 1.35f, armed) { engine.resume(typed.trim().ifEmpty { null }) }
+            } else Btn(stringResource(R.string.pause_yes), true, 1.35f, armed) { engine.carryOn(typed.trim().ifEmpty { null }) }
             Btn(stringResource(R.string.pause_no), false, enabled = armed) { engine.cancel() }
         }
-        Say(stringResource(R.string.pause_hint), stage, { typed = it }) { engine.resume(it) }
+        line()
     }
 }
 

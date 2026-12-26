@@ -18,11 +18,12 @@ class Trace(val at: Long, val x: Float, val y: Float) {
  * Only decisions here, without the phone, so ordinary tests can check them.
  */
 object Coop {
-    /** PASS: helping, the touch goes to the app. TRY: nothing pressable is seen under the finger, so we try: if the app does not respond, it was meant as a stop. AGAIN: the screen changed right under the finger. STOP: aimed at an empty spot, so it is a stop. MIND: the button is irreversible, one accidental touch is not enough. */
-    enum class Verdict { PASS, TRY, AGAIN, STOP, MIND }
+    /** PASS: helping, the touch goes to the app. TRY: nothing pressable is seen under the finger, so we try: if the app does not respond, it was meant as a stop. AGAIN: the screen changed right under the finger. STOP: aimed at an empty spot, so it is a stop. MIND: the button is irreversible, one accidental touch is not enough. TALK: the agent itself was touched, so the person has something to say to it. */
+    enum class Verdict { PASS, TRY, AGAIN, STOP, MIND, TALK }
 
     /** live: there is something to press under the finger. was: there was on the previous screen, if it has only just changed (moved). */
-    fun verdict(live: Boolean, danger: Boolean, moved: Boolean, messy: Boolean, swipe: Boolean, was: Boolean = live) = when {
+    fun verdict(live: Boolean, danger: Boolean, moved: Boolean, messy: Boolean, swipe: Boolean, was: Boolean = live, agent: Boolean = false) = when {
+        agent -> Verdict.TALK
         messy -> Verdict.AGAIN
         // Scrolling is harmless on a new screen too.
         swipe -> Verdict.PASS

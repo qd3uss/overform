@@ -26,7 +26,8 @@ sealed interface Face {
     data object None : Face
     data object Compose : Face
     data class Work(val title: String, val goal: String, val at: Int, val of: Int, val micro: String, val since: Long, val online: Boolean = true) : Face
-    data class Pause(val why: Why, val title: String, val goal: String, val note: String = "") : Face
+    /** talk: the person came to say something, so we listen at once. typing: the keyboard was open, now it writes to us. */
+    data class Pause(val why: Why, val title: String, val goal: String, val note: String = "", val talk: Boolean = false, val typing: Boolean = false) : Face
     /**
      * The person stepped in to help: the screen is theirs, the agent waits nearby and will go on by itself.
      * hushed: still deciding whether this is help or a stop. low: the ribbon is at the bottom, so as not to cover the place of the touch.
@@ -93,7 +94,7 @@ class Engine(private val ctx: App) {
     fun summon() = scope.launch {
         val s = svc ?: return@launch
         when (face.value) {
-            is Face.Work, is Face.Together -> interrupt(Why.TOUCH)
+            is Face.Work, is Face.Together -> talk()
             is Face.Pause, is Face.Question, is Face.Confirm, is Face.Hand -> { val f = face.value; face.value = Face.None; delay(30); face.value = f }
             else -> { face.value = Face.Compose; link.open() }
         }
@@ -221,16 +222,19 @@ class Engine(private val ctx: App) {
     private var coop: Job? = null
     /** The screen as it was at the moment of the touch. */
     private var looked: kotlinx.coroutines.Deferred<Shot?>? = null
+    /** The finger came down on the island: this is for the agent, not for the app under it. */
+    @Volatile private var called = false
 
-    /** A finger is on the screen. The agent's hands are already stopped. passed: the touch reached the app by itself. */
-    fun taken(low: Boolean, passed: Boolean) {
+    /** A finger is on the screen. The agent's hands are already stopped. passed: the touch reached the app by itself. agent: it is on our island. */
+    fun taken(low: Boolean, passed: Boolean, agent: Boolean = false) {
         svc?.hands?.go = false
         val was = face.getAndUpdate { f -> if (f is Face.Work) Face.Together(f.title, f.goal, low, hushed = !passed) else f }
         if (was !is Face.Work) return
+        called = agent
         worker?.cancel(); dog?.cancel()
         spent += SystemClock.elapsedRealtime() - since
         acts = if (passed) 1 else 0; lastAct = SystemClock.uptimeMillis()
-        looked = if (passed) null else scope.async(Dispatchers.Default) { runCatching { svc?.eyes?.read() }.getOrNull() }
+        looked = if (passed || agent) null else scope.async(Dispatchers.Default) { runCatching { svc?.eyes?.read() }.getOrNull() }
         Buzz.stop(ctx)
         scope.launch {
             did.clear()
@@ -256,12 +260,13 @@ class Engine(private val ctx: App) {
         // A game, a map, a closed app: there is no list of elements and nothing to guess from.
         val live = shot == null || shot.blocked != null || shot.els.size < 3 || el != null && el.kind != "text" && el.kind != "img"
         val was = s.hands.shot?.let { b -> b.els.size < 3 || b.under()?.let { it.kind != "text" && it.kind != "img" } == true } == true
-        val v = Coop.verdict(live, el != null && shot != null && s.hands.risk(el, shot) != null, moved, t.messy, swipe, was)
+        val v = Coop.verdict(live, el != null && shot != null && s.hands.risk(el, shot) != null, moved, t.messy, swipe, was, called)
         android.util.Log.i("overform", "help $v ${el?.kind} moved=$moved ${t.ms}ms")
         val name = el?.let { it.label.ifEmpty { it.hint.orEmpty() } }.orEmpty().take(40)
         when (v) {
             Coop.Verdict.AGAIN -> { reveal(ctx.getString(R.string.together_screen_moved)); return@launch }
             Coop.Verdict.STOP -> return@launch interrupt(Why.TOUCH)
+            Coop.Verdict.TALK -> return@launch talk()
             Coop.Verdict.MIND -> { reveal(ctx.getString(R.string.together_tap_again, name)); return@launch }
             else -> {}
         }
@@ -350,8 +355,11 @@ class Engine(private val ctx: App) {
         scope.launch { if (face.value is Face.Together) Coop.note(did, what) }
     }
 
+    /** The person wants to tell the agent something. */
+    fun talk() = interrupt(Why.TOUCH, true)
+
     /** Instantly and without the server. May be called from any thread. */
-    fun interrupt(why: Why) {
+    fun interrupt(why: Why, talk: Boolean = false) {
         // The kill switch comes first: a command already being carried out will not get as far as pressing.
         svc?.hands?.go = false
         val was = face.getAndUpdate { f ->
@@ -362,7 +370,7 @@ class Engine(private val ctx: App) {
                 Why.SERVICE -> ctx.getString(R.string.pause_service_off)
                 Why.TROUBLE -> ctx.getString(R.string.pause_app_hung)
                 else -> ""
-            }) else f
+            }, talk, why == Why.TOUCH && f is Face.Together && f.typing) else f
         }
         if (was !is Face.Work && was !is Face.Together) return
         svc?.guard?.keyboard(true)
@@ -376,11 +384,15 @@ class Engine(private val ctx: App) {
         // Our screen went away together with the service: only a notification can tell about it.
         if (why == Why.SERVICE) ctx.notes.lost()
         scope.launch {
+            did.clear()
             epoch++; prefs.edit().putInt("epoch", epoch).apply()
             queue.clear(); results.clear()
             link.send(msg("pause").put("id", taskId).put("epoch", epoch))
         }
     }
+
+    /** The answer to the pause card. What the person had done by hand before it is not forgotten. */
+    fun carryOn(say: String?) = scope.launch { resume(say, did.toList().ifEmpty { null }) }
 
     /** The screen went dark while something is waiting for the person: call them with a notification, they are no longer looking at the screen. */
     fun dark() {

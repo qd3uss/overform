@@ -91,6 +91,7 @@ class Debug : ContentProvider() {
     private fun fake(n: String): Face = when (n) {
         "work" -> Face.Work(say("Shampoo order date", "Дата заказа шампуня"), say("Orders in Amazon", "Заказы в Ozon"), 2, 4, say("Tapping “Orders”", "Нажимаю «Заказы»"), android.os.SystemClock.elapsedRealtime() - 84_000)
         "pause" -> Face.Pause(Why.TOUCH, say("Shampoo order date", "Дата заказа шампуня"), say("Find the last shampoo order in Amazon", "Найти последний заказ шампуня в Ozon"))
+        "talk", "type" -> Face.Pause(Why.TOUCH, say("Shampoo order date", "Дата заказа шампуня"), say("Find the last shampoo order in Amazon", "Найти последний заказ шампуня в Ozon"), talk = true, typing = n == "type")
         "together" -> Face.Together(say("Shampoo order date", "Дата заказа шампуня"), say("Find the last shampoo order", "Найти последний заказ шампуня"), false, until = android.os.SystemClock.uptimeMillis() + 3000, span = 4000)
         "mind" -> Face.Together(say("Shampoo order date", "Дата заказа шампуня"), say("Find the last shampoo order", "Найти последний заказ шампуня"), true, until = android.os.SystemClock.uptimeMillis() + 3000, span = 4000, note = say("“Place order”: tap again if you really mean it", "«Оформить заказ»: нажми ещё раз, если это правда нужно"))
         "asked" -> Face.Together(say("Shampoo order date", "Дата заказа шампуня"), say("Find the last shampoo order", "Найти последний заказ шампуня"), false, Face.Hand("h", say("Tap the Work account yourself, it won’t respond to me", "Нажми сам на аккаунт Рабочий, у меня он не нажимается")))

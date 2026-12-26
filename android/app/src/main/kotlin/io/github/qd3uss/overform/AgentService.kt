@@ -196,7 +196,7 @@ class Guard(private val svc: AgentService) {
         // A glitch may mean the finger never "lifts": after two seconds the screen is free in any case.
         val mine = trace
         main.postDelayed({ if (!armed) { swallowing = false; set(false); if (mine != null && trace === mine) { mine.messy = true; lifted() } } }, 2000)
-        App.get(svc).engine.taken(trace?.let { it.y < svc.eyes.screen.height() * 0.35f } == true, passed)
+        App.get(svc).engine.taken(trace?.let { it.y < svc.eyes.screen.height() * 0.35f } == true, passed, trace?.let { svc.stage.island.contains(it.x.toInt(), it.y.toInt()) } == true)
     }
 
     private fun set(on: Boolean) = runCatching {

@@ -655,6 +655,17 @@ test("a false match in a photo does not stop the reading", async () => {
   assert.equal(of("enough").length, 0); assert.equal(t.led.data[0]!.marks?.length ?? 0, 0);
 });
 
+test("the user helped by hand and then said something: the model gets both", async () => {
+  answer((a) => who(a) === "guide" ? JSON.stringify({ goals: [], done_when: ["без сахара"], dead_ends: [], advice: "ищи без сахара", verdict: "go", ask: null }) : "> ok\nopen Магазин");
+  const { t } = make();
+  await t.turn(0, [], screen("1 btn А"));
+  t.pause(1);
+  t.resume(2, "только без сахара", ['pressed "Напитки"']);
+  await t.turn(2, [], screen("1 btn Б"));
+  const seen = asked.filter((a) => who(a) === "driver").at(-1)!.messages.map(text).join("\n");
+  assert.match(seen, /только без сахара/); assert.match(seen, /did this by hand: pressed "Напитки"/);
+});
+
 test("the user helped by hand: the model knows what they did, and the memory is not rewritten", async () => {
   answer(() => "> ок\ntap 1");
   const { t, of } = make();

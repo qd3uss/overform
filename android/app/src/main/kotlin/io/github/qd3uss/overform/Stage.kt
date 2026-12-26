@@ -53,6 +53,8 @@ class Stage(private val svc: AgentService) {
     /** The person is typing or dictating into the card: it must not be folded. */
     @Volatile var draft = false
     private var card = Rect()
+    /** Where the agent's own island is. It does not take touches: the guard gets them first and has to know that this one was for the agent. */
+    @Volatile var island = Rect()
     /** An unfolded card: a touch outside only puts it away and does not press what is under it. */
     private var modal = false
 

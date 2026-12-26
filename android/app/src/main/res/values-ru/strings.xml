@@ -30,17 +30,20 @@
 
     <!-- Working together: the ribbon -->
     <string name="together_title">Твой ход</string>
-    <string name="together_closed">Сюда я не смотрю. Закончи, я подожду</string>
-    <string name="together_typing">Пиши, я подожду</string>
+    <string name="together_closed">Сюда я не смотрю, жду</string>
+    <string name="together_typing">Текст уйдёт в приложение</string>
     <string name="together_asked">Сделай сам, дальше продолжу я</string>
-    <string name="together_soon">Сейчас продолжу сам</string>
+    <string name="together_soon">Сейчас продолжу</string>
     <string name="together_go_on">Продолжай сейчас</string>
     <string name="together_stop">Остановить</string>
+    <string name="together_tell">Уточнить</string>
     <string name="together_screen_moved">Экран как раз менялся. Нажми ещё раз</string>
     <string name="together_tap_again">«%1$s»: нажми ещё раз, если это правда нужно</string>
     <string name="together_touch_lost">Касание не дошло. Нажми ещё раз</string>
 
     <!-- Pause -->
+    <string name="talk_title">Что поправить?</string>
+    <string name="talk_hint">Говори или пиши</string>
     <string name="pause_title">Продолжить?</string>
     <string name="pause_yes">Да, продолжай</string>
     <string name="pause_no">Нет, хватит</string>

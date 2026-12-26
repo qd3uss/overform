@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.qd3uss.overform"
         minSdk = 34
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
         buildConfigField("String", "SERVER_URL", secret("url"))
         buildConfigField("String", "SERVER_PIN", secret("pin"))
         buildConfigField("String", "DEVICE_TOKEN", secret("token"))

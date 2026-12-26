@@ -30,17 +30,20 @@
 
     <!-- Working together: the ribbon -->
     <string name="together_title">Your turn</string>
-    <string name="together_closed">I’m not looking here. Finish up, I’ll wait</string>
-    <string name="together_typing">Go ahead and type, I’ll wait</string>
+    <string name="together_closed">I’m not looking, I’ll wait</string>
+    <string name="together_typing">This text goes to the app</string>
     <string name="together_asked">Do this one yourself, I’ll take it from there</string>
     <string name="together_soon">I’ll carry on in a moment</string>
     <string name="together_go_on">Carry on now</string>
     <string name="together_stop">Stop</string>
+    <string name="together_tell">Tell me</string>
     <string name="together_screen_moved">The screen was just changing. Tap again</string>
     <string name="together_tap_again">“%1$s”: tap again if you really mean it</string>
     <string name="together_touch_lost">That tap didn’t get through. Tap again</string>
 
     <!-- Pause -->
+    <string name="talk_title">What should I change?</string>
+    <string name="talk_hint">Speak or type</string>
     <string name="pause_title">Carry on?</string>
     <string name="pause_yes">Yes, carry on</string>
     <string name="pause_no">No, stop</string>

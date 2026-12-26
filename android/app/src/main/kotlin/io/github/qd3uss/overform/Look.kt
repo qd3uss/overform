@@ -85,6 +85,7 @@ fun Words(s: String, style: TextStyle = Type.body, modifier: Modifier = Modifier
 enum class Sign(val d: String) {
     SEND("M12 19.5V5M5.5 11.5 12 5l6.5 6.5"),
     MIC("M12 3.5a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0v-5a3 3 0 0 0-3-3ZM5.5 11.5a6.5 6.5 0 0 0 13 0M12 18v3"),
+    TALK("M5.5 5h13A2.5 2.5 0 0 1 21 7.5v7a2.5 2.5 0 0 1-2.5 2.5H12l-4.5 3.5V17h-2A2.5 2.5 0 0 1 3 14.5v-7A2.5 2.5 0 0 1 5.5 5Z"),
     CLOCK("M12 7v5l3.2 2M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z"),
     CHECK("M5 12.8 10 17.5 19.5 7"),
     CROSS("M6.5 6.5l11 11M17.5 6.5l-11 11"),
