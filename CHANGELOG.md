@@ -4,6 +4,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+### Added
+
+- A new icon: a touch over a screen, and what they share.
+
 ### Fixed
 
 - An app is found by its English name when the phone runs in another language: "Calculator" opens "Калькулятор" instead of a search on the web.

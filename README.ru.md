@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/img/icon.svg" alt="" width="104">
+
 # Overform
 
 **ИИ-агент, который сам управляет твоим Android-телефоном в обычных приложениях.**

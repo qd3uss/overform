@@ -1,0 +1,4 @@
+<!-- A touch over a screen, and what they share cut out. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:fillType="evenOdd" android:pathData="M47.4,29.36 C61.471,29.36 65.44,33.329 65.44,47.4 C65.44,61.471 61.471,65.44 47.4,65.44 C33.329,65.44 29.36,61.471 29.36,47.4 C29.36,33.329 33.329,29.36 47.4,29.36 Z M62.8,46.96 A15.84,15.84 0 1 1 62.8,78.64 A15.84,15.84 0 1 1 62.8,46.96 Z" />
+</vector>

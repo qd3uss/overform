@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/img/icon.svg" alt="" width="104">
+
 # Overform
 
 **An AI agent that operates your Android phone, in the apps you already use.**
