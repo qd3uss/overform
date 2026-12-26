@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# The shared mode with real touches over the calculator: help [case ...]. Cases: key, blank, more, swipe, pause, hand.
+# The shared mode with real touches over the calculator: help [case ...]. Cases: key, blank, more, swipe, pause, hand, island, tell; and say=recording.wav: a correction by voice in the middle of a task.
 import json, re, subprocess, sys, time
 d = sys.path[0]
 sh = lambda *a: subprocess.run(['adb', 'shell', *a], capture_output=True, text=True).stdout
@@ -42,9 +42,17 @@ out(reg); time.sleep(1.5)
 KEY = (400, 1500); BLANK = (300, 420); bad = 0
 def say(name, ok, text):
     global bad; bad += not ok; print(f'{name}: {"ok" if ok else "BAD"} {text}', flush=True)
-for case in sys.argv[1:] or ['key', 'blank', 'more', 'swipe', 'pause', 'hand']:
+for case in sys.argv[1:] or ['key', 'blank', 'more', 'swipe', 'pause', 'hand', 'island', 'tell']:
     ph('cancel'); time.sleep(.4); ph('dismiss'); time.sleep(.3)
     if not calc(): say(case, False, 'no calculator on the screen'); continue
+    if case.startswith('say='):
+        # The recording asks to double the result: 17 * 23 has to come out as 782.
+        import base64, wave
+        w = wave.open(case[4:]); pcm = w.readframes(w.getnframes())
+        ph('begin', text='Посчитай на калькуляторе 17 * 23, потом очисти его, потом посчитай 5 + 5 и только тогда покажи первый ответ'); wait('Work', 6); time.sleep(4.5)
+        ph('tape', pcm=base64.b64encode(pcm).decode()); finger((540, 184)); t, f = wait('Pause', 3); time.sleep(len(pcm) / 32000 + 2.5)
+        heard = ph('heard').get('heard', ''); subprocess.run([d + '/shot', '/tmp/lt-help.png', '1150'], capture_output=True); ph('tape'); finger((929, 2000)); back, g = wait('Work', 9); end, o = wait('Over', 40)
+        say(case[:3], t is not None and back is not None and '782' in o, f'heard "{heard}" | went on after {back} | {o[:200]}'); continue
     if case == 'hand':
         ph('begin', text='Открой калькулятор, очисти его и передай экран мне: я сам нажму на нём одну цифру. Потом умножь её на 3 и скажи ответ')
         t, f = wait('Together', 25)
@@ -60,6 +68,9 @@ for case in sys.argv[1:] or ['key', 'blank', 'more', 'swipe', 'pause', 'hand']:
     elif case == 'key':
         finger(KEY); t, f = wait('Together', 2); h = [l for l in log() if l.startswith('help')]
         back, g = wait('Work', 9); say(case, t is not None and back is not None and ' AGAIN' not in str(h), f'ribbon after {t}, went on after {back} | {h} | {g[:60]}')
+    elif case in ('island', 'tell'):
+        if case == 'tell': finger(KEY); wait('Together', 2); time.sleep(.6)
+        finger((540, 184) if case == 'island' else (734, 205)); t, f = wait('Pause', 3); say(case, t is not None and 'talk=true' in f, f[:160])
     elif case == 'more':
         finger(KEY); wait('Together', 2); t0 = time.time()
         for _ in range(3): time.sleep(1.6); finger(KEY)
@@ -69,6 +80,6 @@ for case in sys.argv[1:] or ['key', 'blank', 'more', 'swipe', 'pause', 'hand']:
         say(case, t is not None and back is not None, f'{[l for l in log() if l.startswith("help")]} went on after {back}')
     elif case == 'pause':
         finger(KEY); t, f = wait('Together', 2); low = 'low=true' in f
-        s = subprocess.run([d + '/shot', '/tmp/lt-help.png', '1150'], capture_output=True); finger((770, 2120 if low else 190)); t, f = wait('Pause', 2)
+        s = subprocess.run([d + '/shot', '/tmp/lt-help.png', '1150'], capture_output=True); finger((955, 2120 if low else 205)); t, f = wait('Pause', 2)
         say(case, t is not None, f'pause from the ribbon: {f[:60]}')
 ph('cancel'); time.sleep(.5); ph('dismiss'); p.stdin.close(); p.terminate(); sh('am', 'force-stop', 'com.sec.android.app.popupcalculator'); print('bad:', bad)

@@ -2,14 +2,18 @@
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
-## [Unreleased]
+## [0.2.0] - 2026-12-27
 
 ### Added
 
 - A new icon: a touch over a screen, and what they share.
+- Touch the agent's island, or "Tell me" on the ribbon, to add a detail in the middle of a task. What you did by hand before that is not forgotten.
 
 ### Fixed
 
+- After you did by hand what the agent had asked for, it could take your change for its own failure and ask again.
+- A touch on the island went through to the app under it.
+- With a keyboard open, the ribbon said "type, I'll wait" while the text went to the app. Now it says so.
 - An app is found by its English name when the phone runs in another language: "Calculator" opens "Калькулятор" instead of a search on the web.
 
 ### Changed

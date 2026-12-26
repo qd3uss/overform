@@ -45,7 +45,7 @@ These are single runs on one phone, not a benchmark. Apps, network and models al
 
 ## What makes it different
 
-- **You can work together.** Tap a button while the agent is working and your tap goes through to the app. The agent steps aside, sees what you did and carries on by itself a few seconds later. Tap an empty spot and it simply stops. If an app ignores the agent's presses, it asks you to press instead.
+- **You can work together.** Tap a button while the agent is working and your tap goes through to the app. The agent steps aside, sees what you did and carries on by itself a few seconds later. Tap an empty spot and it simply stops. Tap the agent itself and it listens: add a detail or change the task without starting over. If an app ignores the agent's presses, it asks you to press instead.
 - **It reads whole lists, not screenshots.** One command makes the phone scroll a list to both ends and stitch the pages together. The model asks for the list once, and tables are built by code from the rows that were read.
 - **It has to prove what it says.** A fact is saved with a quote, and the quote is checked against the screen text. What was read only from a picture is marked as such. A second model checks the evidence before you see the answer.
 - **It stops when it knows.** After each new fact a small, cheap check asks whether your question is already answered.

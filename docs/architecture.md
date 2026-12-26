@@ -45,12 +45,15 @@ While the agent works, the service receives raw touchscreen events before any wi
 
 | Under the finger | What it means | What happens |
 |---|---|---|
+| The agent's own island | You want to tell it something | The card with a line to speak or type into |
 | A button, a field, a swipe | You are helping | The same touch is replayed into the app. The agent waits next to you and goes on by itself |
 | Nothing pressable, and the app does not react | You are stopping it | The "Continue?" card |
 | A send, pay or delete button | Could be an accident | Not pressed. Press again if you mean it |
 | The screen changed under the finger | You aimed at something else | Not pressed, press again |
 
-After the first touch the screen is fully yours. A thin ribbon shows a countdown that restarts with every touch and waits without a limit on password fields and closed apps. When the agent goes on, the model is told what you pressed and that it must not undo it. The rules are in `Coop.kt`, which has no Android in it and is covered by plain unit tests.
+The island is drawn over the app but takes no touches itself, otherwise it would get in the way of the agent's own presses. The guard knows where it is and tells such a touch from one meant for the app below.
+
+After the first touch the screen is fully yours. The ribbon has a button to tell the agent something. If the app's keyboard is open at that moment, it switches from the app to the agent's card. A thin ribbon shows a countdown that restarts with every touch and waits without a limit on password fields and closed apps. When the agent goes on, the model is told what you pressed and that it must not undo it. The rules are in `Coop.kt`, which has no Android in it and is covered by plain unit tests.
 
 It also works the other way round: when an app ignores three presses in a row, the agent is told to stop trying and ask you to press.
 
