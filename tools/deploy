@@ -2,4 +2,10 @@
 # Check, upload the server part and restart the service.
 cd "$(dirname "$0")/../server" && npx tsc --noEmit && node --test test/*.test.ts >/dev/null || { echo "the check failed"; exit 1; }
 . ../tools/.env; : "${AGENT_HOST:?set it in tools/.env}"
+# This script sends only the sources. Changed dependencies need the full one.
+for m in ws undici; do
+  here=$(node -p "require('./node_modules/$m/package.json').version")
+  there=$(ssh "$AGENT_HOST" "sed -n 's/^ *\"version\": *\"\([^\"]*\)\".*/\1/p' /opt/overform/app/node_modules/$m/package.json")
+  [ "$here" = "$there" ] || { echo "$m on the server is ${there:-missing}, here it is $here: run server/deploy.sh"; exit 1; }
+done
 COPYFILE_DISABLE=1 tar czf - --no-xattrs src package.json | ssh "$AGENT_HOST" "tar xzf - -C /opt/overform/app && chown -R root:root /opt/overform/app/src && systemctl restart overform && sleep 1 && systemctl is-active overform"

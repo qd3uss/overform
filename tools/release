@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the release version and install it on the phone.
 cd "$(dirname "$0")/../android"; : "${JAVA_HOME:=/opt/homebrew/opt/openjdk@21}"; export JAVA_HOME
-./gradlew :app:testDebugUnitTest :app:assembleRelease -q --console=plain 2>&1 | grep -E "^e:|rror|FAIL"
+./gradlew :app:testDebugUnitTest :app:assembleRelease -q --console=plain || { echo "the build failed, nothing was installed"; exit 1; }
 [ -f ../tools/.env ] && . ../tools/.env
 adb ${AGENT_SERIAL:+-s "$AGENT_SERIAL"} install -r app/build/outputs/apk/release/app-release.apk | tail -1
