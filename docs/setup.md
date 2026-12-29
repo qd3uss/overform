@@ -77,7 +77,7 @@ All of them are environment variables of the server.
 | `DEVICE_TOKEN` | | Lets only your phone in |
 | `PORT` | `29443` | |
 | `DATA` | `./data` | Task journals, deleted after 14 days |
-| `SOFT_COST`, `HARD_COST` | `0.5`, `1.5` | Dollars per task: ask whether to go on, stop |
+| `SOFT_COST`, `HARD_COST` | `0.5`, `1.5` | Dollars per task. At the first the guide checks that there is real progress, at the second the agent asks you whether to go on |
 | `DRIVER`, `JUDGE`, `PLANNER`, … | see `config.ts` | Models of a role as JSON, first the main one, then the spares |
 | `LOG=1` | off | Print every step |
 | `FULL=1` | off | Keep full requests with screenshots. Only for debugging |

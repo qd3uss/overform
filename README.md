@@ -90,7 +90,7 @@ tools/setup wss://your.server:29443      # makes a certificate, a device token a
 Put your OpenRouter key into `.secrets/env`, then start the server:
 
 ```bash
-docker compose up -d                     # or: cd server && npm ci && npm start
+docker compose up -d                     # without Docker: docs/setup.md
 ```
 
 Build the app and install it on the phone:
@@ -103,7 +103,7 @@ Open the app and follow the setup page. The full guide, including running withou
 
 ## Privacy, in plain words
 
-To act on your screen the agent has to see it. While a task is running, screen text and small screenshots go to **your** server and from there to the model providers, with data collection turned off in every request. Between tasks nothing is read or sent. Banking, password and authenticator apps are closed to the agent unless you name one in the task. Task records on the server are deleted after 14 days.
+To act on your screen the agent has to see it. While a task is running, screen text and small screenshots go to **your** server and from there to the model providers, with data collection turned off in every request. Between tasks nothing is read or sent. Banking, password and authenticator apps are closed to the agent unless you name one in the task. Task records on the server are deleted after 14 days. What it remembers about you between tasks, such as the shop you prefer, is shown on the setup page, where you can erase any line.
 
 An accessibility service is a powerful permission. Read [docs/safety.md](docs/safety.md) before you grant it, and run your own server.
 
@@ -115,7 +115,7 @@ An accessibility service is a powerful permission. Read [docs/safety.md](docs/sa
 | `server/` | The agent: TypeScript on Node 24, no build step, two dependencies |
 | `tools/` | Development tools: run a task from the computer, break things on purpose, inject real touches |
 | `bench/` | Small model benchmarks for single decisions |
-| `docs/` | Setup, architecture, safety, protocol |
+| `docs/` | Setup, architecture, safety. The protocol is one commented file: [`protocol.ts`](server/src/protocol.ts) |
 
 ## Status
 
