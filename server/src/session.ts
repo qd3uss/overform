@@ -27,6 +27,8 @@ export class Session {
   /** What was on the screen when the user began to speak: "answer him" makes no sense without it. */
   private under?: ScreenNow;
   private draftCount = 0;
+  /** Dictation is paid for before there is a task: the next one takes it over. */
+  private spoken = 0;
 
   constructor(store: Store) { this.store = store; }
 
@@ -47,9 +49,8 @@ export class Session {
     switch (m.t) {
       case "hello": return;
       case "prefs": if (m.drop) this.store.forget(m.drop); return this.send({ t: "prefs", list: this.store.prefs() });
-      case "ping": return this.send({ t: "pong", at: m.at });
       case "voice":
-        if (m.op === "start") { this.draftCount = 0; this.voice?.v.cancel(); this.voice = { id: m.id, v: new Voice((text, final, error) => this.send({ t: "heard", id: m.id, text, final, ...(error ? { error } : {}) }), this.lang) }; }
+        if (m.op === "start") { this.draftCount = 0; this.voice?.v.cancel(); this.voice = { id: m.id, v: new Voice((text, final, error) => this.send({ t: "heard", id: m.id, text, final, ...(error ? { error } : {}) }), this.lang, (c) => this.spoke(c)) }; }
         else if (this.voice?.id === m.id) { if (m.op === "end") void this.voice.v.end(); else { this.voice.v.cancel(); delete this.voice; } }
         return;
       case "draft":
@@ -72,13 +73,16 @@ export class Session {
       case "pause": return t.pause(m.epoch);
       case "resume":
         // The task managed to finish while offline: the user needs the result, not another round.
-        if (t.state === "over" || (t.state !== "paused" && !m.say)) return t.reattach(m.epoch);
+        // The pause may not have reached us: what the user said or did meanwhile must not be lost.
+        if (t.state === "over" || (t.state !== "paused" && !m.say && !m.did?.length)) return t.reattach(m.epoch);
         return t.resume(m.epoch, m.say, m.did);
       case "answer": return t.answer(m.epoch, m.ask, m.text);
       case "cancel": return t.cancel();
       case "more": return t.more(m.epoch, m.text);
     }
   }
+
+  private spoke(cost: number) { if (this.task && this.task.state !== "over") this.task.cost += cost; else this.spoken += cost; }
 
   private send(m: Down) { this.out?.(m); }
 
@@ -119,7 +123,7 @@ export class Session {
       // It is known which app to open, so there is a place to look: the user is not asked what the screen can answer.
       if (plan.ask && plan.apps.length) { plan.advice = `${plan.advice} If the phone itself does not show it, ask the user: ${plan.ask.text}`.trim(); plan.ask = null; }
       const t = (this.task = new Task(m.id, this.host(m.id), this.apps, this.lang));
-      t.cost = cost;
+      t.cost = cost + this.spoken; this.spoken = 0;
       t.begin(m.text, plan, m.now);
       this.store.trace(m.id, { e: "usage", role: "planner", ...usage });
       if (process.env.LOG) log({ e: "plan", plan });
@@ -145,7 +149,7 @@ export class Session {
     // Banks and passwords stay out of the list: the model has no need to know which ones there are. An app the user names is opened up by that very request.
     const words = (t: string) => norm(t).split(/[^\p{L}\p{N}]+/u).filter((w) => w.length > 3).map((w) => w.slice(0, 5)), asked = new Set(words(text));
     const content: Part[] = [
-      { type: "text", text: `INSTALLED APPS\n${this.apps.filter((a) => !a.closed || words(a.name).some((w) => asked.has(w))).map((a) => a.name).join(", ")}` },
+      { type: "text", text: `INSTALLED APPS\n${this.apps.filter((a) => !a.closed || words(`${a.name} ${a.aka ?? ""}`).some((w) => asked.has(w))).map((a) => a.name).join(", ")}` },
       { type: "text", text: `${prefs.length ? `KNOWN ABOUT THE USER\n${prefs.map((p) => `- ${p}`).join("\n")}\n\n` : ""}NOW ${now}\n${screen && !screen.blocked ? `ON THE SCREEN NOW: ${screen.app}${screen.title ? ` / ${screen.title}` : ""}\n${screen.text.slice(0, 1500)}\n\n` : ""}REQUEST\n${text}` },
     ];
     const messages: Msg[] = [{ role: "system", content: PLANNER }, { role: "user", content }];

@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
+import android.view.inputmethod.EditorInfo
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -56,9 +57,22 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
     @Volatile var acted = 0L; private set
     private suspend fun gate() { currentCoroutineContext().ensureActive(); if (!go) throw CancellationException("stopped"); eyes.stale(); acted = SystemClock.uptimeMillis() }
 
-    private fun risk(label: String, hint: String?, s: Shot) = rules?.press(label, hint, if (s.text.length < 1600) s.text else "", s.guarded)
+    /** Without the rules everything is a risk: a press must not get through because they are missing. */
+    private fun risk(label: String, hint: String?, s: Shot): String? = (rules ?: return "the safety rules have not arrived").press(label, hint, Rules.near(s.text, label), s.guarded)
     /** What pressing this element threatens. null: nothing irreversible. */
     fun risk(el: El, s: Shot) = risk(el.label, el.hint, s)
+
+    /** The caption of what lies at this place of the screen the model saw. Empty: it has no name. */
+    fun nameAt(x: Double, y: Double): String {
+        val s = eyes.screen; val px = (x * s.width() / 1000).toInt(); val py = (y * s.height() / 1000).toInt()
+        return shot?.els?.filter { it.kind != "list" && it.box.contains(px, py) }?.minByOrNull { it.box.width() * it.box.height() }?.label.orEmpty()
+    }
+
+    /** The screen its app has hidden from screenshots: its text is not for the agent either, unless the person named the app. */
+    @Volatile var hidden: String? = null
+    private fun veiled(secure: Boolean) = secure && eyes.fresh().pkg !in apps.allowed
+    private suspend fun veiled(): Boolean { val (b, secure) = eyes.picture(eyes.frame()); b?.recycle(); return veiled(secure) }
+    private fun sealed(): Nothing = throw Miss("the app forbids screenshots of this screen, so it is hidden from you. Leave it, or use hand if the task needs it")
 
     /** The person pressed by hand what would not press for the agent: so this button obeys only a finger. */
     fun taught(el: El) { if (el.label.isNotEmpty() && pressedInVain?.contains("|${el.label}|") == true) shot?.let { deaf += "${it.pkg}|${el.label}" } }
@@ -204,7 +218,9 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
         val at = a.getJSONObject("at")
         val aim = try { aim(at) } catch (e: Miss) { if (sure) throw e; if (reach(at)) aim(at) else seek(at) }
         val before = if (sure) eyes.read() else eyes.fresh()
-        if (sure) { if (seen == null || seen.place != before.place) throw Miss("the screen or the text in the fields has changed since the user approved this, nothing was pressed; check it and ask again") }
+        if (sure) { if (seen == null || seen.place != before.place) throw Miss("the screen or the text in the fields has changed since the user approved this, nothing was pressed; check it and ask again")
+            // The person agreed to the caption on the card, so exactly that one is pressed.
+            if (at.has("text") && !Rules.same(a.optString("label"), aim.label)) throw Miss("NOT PRESSED: the user approved \"${a.optString("label")}\", but the button here is \"${aim.label.take(80)}\". Use commit with its number or its whole label") }
         else if (before.guarded && aim.node == null && aim.label.isEmpty() && aim.hint == null) throw Miss("NOT PRESSED: this window asks about accounts or permissions, and there is no named element at that point. Tap an element from the list, or use hand")
         else risk(aim.label, aim.hint, before)?.let { throw Miss("NOT PRESSED: \"${aim.label.ifEmpty { aim.hint }}\" looks irreversible ($it). If the task needs it, use commit with this element and a text for the user") }
         val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
@@ -247,7 +263,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
         val field = (if (at.has("id")) seen?.el(at.getInt("id")) else seen?.els?.singleOrNull { it.kind == "input" && it.label == at.optString("text") })?.takeIf { it.kind == "input" }?.node?.viewIdResourceName
         val aim = try { if (chained && field != null) aim(at) else seek(at) } catch (e: Miss) { if (sure || !chained || tapped != at.toString() && field == null) throw e; focusedField()?.takeIf { tapped == at.toString() || it.viewIdResourceName == field }?.let { Aim(it, it.box(), at.optString("text").ifEmpty { seen?.el(at.optInt("id"))?.label.orEmpty() }, it.hintText?.toString()) } ?: throw e }
         if (sure && (seen == null || seen.place != before.place)) throw Miss("the screen has changed since the user approved this, nothing was sent; check it and ask again")
-        if (!sure && a.optBoolean("enter") && rules?.submit(aim.label.ifEmpty { aim.hint.orEmpty() }) == true) throw Miss("NOT SENT: enter in \"${aim.label}\" sends the text to another person. Type without enter, then use commit on the send button")
+        if (!sure && a.optBoolean("enter") && rules?.submit(aim.label.ifEmpty { aim.hint.orEmpty() }) != false) throw Miss("NOT SENT: enter in \"${aim.label}\" sends the text to another person. Type without enter, then use commit on the send button")
         var n = aim.node
         gate()
         onTouch(aim.box)
@@ -288,10 +304,12 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
             return Did(false, "the field did not accept this text and shows \"${now.take(60)}\". A symbol in it may be not allowed here: use the same symbols as on the keys of this screen, for example × instead of *", true, pressed = if (sure) false else null)
         if (a.optBoolean("enter")) {
             if (!exact) return Did(false, "the field shows \"${now.take(80)}\" instead of the text, not submitted", true, pressed = if (sure) false else null)
+            // The field may be called just "Aa": its own keyboard button tells what Enter does.
+            if (!sure && svc.inputMethod?.currentInputEditorInfo?.let { it.imeOptions and EditorInfo.IME_MASK_ACTION } == EditorInfo.IME_ACTION_SEND) return Did(false, "typed, but NOT SENT: enter in this field sends the text to another person. Use commit on the send button", true)
             gate()
             val went = real.performAction(AccessibilityAction.ACTION_IME_ENTER.id)
             // What was confirmed is sent once: the app could have taken Enter and kept silent.
-            if (!went && !sure) svc.inputMethod?.currentInputConnection?.performEditorAction(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH)
+            if (!went && !sure) svc.inputMethod?.currentInputConnection?.performEditorAction(EditorInfo.IME_ACTION_SEARCH)
             svc.settle.quiet(1500, 250)
             return after(before, "typed and submitted").let { if (sure) Did(true, it.note, it.changed, pressed = true) else it }
         }
@@ -473,7 +491,11 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
         // Reading right after a press: the new list may not have loaded yet.
         val t0 = SystemClock.uptimeMillis()
         while (eyes.fresh().loading && SystemClock.uptimeMillis() - t0 < 5000) delay(200)
+        if (hidden != null && hidden == eyes.fresh().where) sealed()
+        // Right after a press nobody has looked yet whether this screen may be seen.
+        val unseen = chained
         val list = scrollable(a.optJSONObject("at"), listOf("down", "up")) ?: run {
+            if (unseen && veiled()) sealed()
             val rows = eyes.fresh().els.filter { it.label.isNotEmpty() }.map { it.label }
             return Did(true, "nothing scrolls here, these are all visible lines", rows = rows, top = true, end = true)
         }
@@ -509,8 +531,9 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
             // Nameless products of the shop window below the list are not part of it.
             val poor = { r: Row -> !(r.tile && shelf.plain) && own(r.text.split(" · ").toSet()).let { p -> p.sumOf { it.length + 3 } < 70 && p.none { it.length >= 40 } } }
             val long = parts.map { p -> own(p).sumOf { it.length + 3 } }.sorted().let { it.getOrElse(it.size / 2) { 0 } }
-            if (pics == null && tape.size > 3 && long >= 60 && eyes.bare(list, page.rows, poor) == 0) { pics = false; held.clear(); return }
+            if (pics == null && tape.size > 3 && long >= 60 && eyes.bare(list, page.rows, poor) == 0) { if (unseen && seen == 0 && veiled()) sealed(); pics = false; held.clear(); return }
             var (b, secure) = eyes.picture(eyes.frame())
+            if (veiled(secure)) sealed()
             if (secure) { pics = false; held.clear(); return }
             if (b == null) { delay(350); b = eyes.picture(eyes.frame()).first }
             // A page without a picture is not hidden: the server must know that nobody has looked at it.

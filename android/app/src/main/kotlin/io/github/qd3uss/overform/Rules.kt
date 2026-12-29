@@ -19,8 +19,28 @@ class Rules(private val o: JSONObject) {
         if (label.isEmpty()) return hint?.let { first(named, it) }
         val all = label.plain().split(" · ")
         val parts = if (all.size <= 3 && label.length <= 60) all else all.take(1)
-        for (p in parts) if (p.isNotEmpty() && p.length <= 48) first(button, p)?.let { return it }
-        return if (all.size == 1 && yes.containsMatchIn(all[0])) first(about, around.plain()) ?: if (guarded) "allow" else null else null
+        for (p in parts) first(button, bare(p))?.let { return it }
+        return if (all.size == 1 && yes.containsMatchIn(bare(all[0]))) first(about, around.plain()) ?: if (guarded) "allow" else null else null
+    }
+
+    /** Only words matter: an emoji or an arrow in front must not hide them. */
+    private fun bare(part: String) = part.replace(FRONT, "").take(48)
+
+    companion object {
+        private val FRONT = Regex("^[^\\p{L}\\p{N}]+")
+
+        /** What "Yes" is about. A short screen is usually a dialog, so all of it counts; on a long one, only what stands next to the button. */
+        fun near(text: String, label: String): String {
+            if (text.length < 1600) return text
+            val i = text.lastIndexOf(label.take(30))
+            return if (i < 0) text.takeLast(600) else text.substring(maxOf(0, i - 500), minOf(text.length, i + 200))
+        }
+
+        /** Whether the button is the one the person was shown. A long caption arrives cut, a picture may have none at all. */
+        fun same(shown: String, real: String): Boolean {
+            val a = shown.plain(); val b = real.plain()
+            return a.isEmpty() || b.isEmpty() || a == b || a.endsWith("…") && b.startsWith(a.dropLast(1))
+        }
     }
 
     /** Enter in this field will send the text to another person. */

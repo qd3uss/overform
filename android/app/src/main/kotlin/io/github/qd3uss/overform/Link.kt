@@ -90,7 +90,11 @@ class Link(private val ctx: Context) {
             }
             override fun onMessage(w: WebSocket, text: String) {
                 val m = JSONObject(text)
-                if (m.optString("t") == "ready") { m.optJSONObject("rules")?.let { r -> runCatching { App.get(ctx).rules = Rules(r) }.onFailure { android.util.Log.e("overform", "rules", it) } }; tries = 0; online.value = true; onReady(); return }
+                if (m.optString("t") == "ready") {
+                    // Without the list of irreversible buttons the agent must not work: stay offline.
+                    App.get(ctx).rules = runCatching { Rules(m.getJSONObject("rules")) }.onFailure { android.util.Log.e("overform", "rules", it) }.getOrNull() ?: return
+                    tries = 0; online.value = true; onReady(); return
+                }
                 this@Link.onMessage(m)
             }
             override fun onFailure(w: WebSocket, t: Throwable, r: Response?) { lost(w) }

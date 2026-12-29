@@ -1,13 +1,13 @@
 // One task from request to result. Reacts to the phone's messages and waits for nothing by itself.
 import { parseLine, show, type Line } from "./actions.ts";
 import { limits, models } from "./config.ts";
-import { activeGoal, closeGoal, flat, describeData, norm, openLedger, renderJournal, renderTask, type Dataset, type Ledger } from "./ledger.ts";
+import { activeGoal, closeGoal, flat, norm, openLedger, renderJournal, renderTask, type Dataset, type Ledger } from "./ledger.ts";
 import { layout, type Mappings } from "./layout.ts";
 import { Study } from "./study.ts";
 import { callJson, callWithFallback, type Msg, type Part, type Usage } from "./llm.ts";
 import { DRIVER, GUIDE, GUIDE_SCHEMA, JUDGE, JUDGE_SCHEMA, ENOUGH, ENOUGH_SCHEMA, GAP, GAP_SCHEMA, PICKER, PICK_SCHEMA, type Guide, type Plan, type Verdict, NATIVE, NATIVE_SCHEMA } from "./prompts.ts";
 import type { Act, AppInfo, Down, Outcome, Result, Screen, Table, Target } from "./protocol.ts";
-import { danger } from "./safety.ts";
+import { danger, near } from "./safety.ts";
 import { nonLatin, sayIn, type Say } from "./say.ts";
 
 export interface Host {
@@ -503,14 +503,14 @@ export class Task {
       if (!["read", "scroll", "look", "wait"].includes(l.act.op)) delete this.read;
       const el = at && "id" in at ? screenLine(screen, at.id) : undefined;
       if (at && "id" in at && !el) { closed = true; notes.push(`There is no element ${at.id} on this screen`); this.badRow++; return; }
-      const label = l.act.op === "link" ? l.act.url : el?.label ?? (at && "text" in at ? at.text : "");
+      // Named by a part of its caption: the user must be asked about the whole one.
+      const label = l.act.op === "link" ? l.act.url : el?.label ?? (at && "text" in at ? caption(screen, at.text) ?? at.text : "");
       if (l.act.op === "open") {
         const app = this.appByName(l.act.app);
         if (!app) { closed = true; notes.push(`App "${l.act.app}" is not installed. Similar: ${this.similar(l.act.app).join(", ") || this.led.apps.filter((a) => this.appByName(a)).join(", ") || "none"}`); return; }
         l.act.app = app.name;
       }
-      // Little text on the screen is usually a dialog with a question: it tells what "Yes" means.
-      const risk = danger(l.act, label, screen.text.length < 1600 ? screen.text : "") ?? (l.act.op === "link" && !this.known(l.act.url, screen) ? "open" : undefined);
+      const risk = danger(l.act, label, near(screen.text, label)) ?? (l.act.op === "link" && !this.known(l.act.url, screen) ? "open" : undefined);
       if (l.why !== undefined || risk) {
         closed = true;
         said.push(l.why !== undefined ? `commit ${JSON.stringify(label || show(l.act))} ${JSON.stringify(l.why)}` : this.wrote({ act: l.act, label }));
@@ -520,7 +520,7 @@ export class Task {
         stop = async () => this.ask({ kind: "confirm", ask: this.key(), act: l.act, label, text: (await this.native([text], signal))[0]!, app: [screen.app, screen.title].filter(Boolean).join(", "), body: l.act.op === "type" ? l.act.text : filled(screen) });
         return;
       }
-      const near = at && "text" in at ? at.near : undefined, spot = el?.spot ?? (near ? `@${near.x},${near.y}` : undefined);
+      const by = at && "text" in at ? at.near : undefined, spot = el?.spot ?? (by ? `@${by.x},${by.y}` : undefined);
       said.push(this.wrote({ act: l.act, label, ...(spot ? { spot } : {}) }));
       acts++; was = l.act.op;
       this.badRow = 0;
@@ -767,7 +767,7 @@ export class Task {
     const s = this.screen!, i = activeGoal(this.led), g = this.led.goals[i];
     const head = [`NOW ${s.now}, step ${this.steps}`, g ? `goal ${i + 1} of ${this.led.goals.length}: ${g.text} (add the line "check ${i + 1}" to your answer as soon as it is reached)${this.trod && !this.way.length ? `. The way to the goal before it was: ${this.trod}. If this goal differs only in a value, send all of it in one answer with the new value` : ""}` : "", this.led.kind === "long" ? `the whole task: ${JSON.stringify(clip(this.led.request, 160))}` : "", s.kb ? "keyboard is open" : "", s.loading ? "STILL LOADING" : ""].filter(Boolean).join(" · ");
     const body = s.blocked === "private" ? "This app is private: its screen is hidden from you. Leave it with back or home, or hand it to the user if the task needs it."
-      : s.blocked === "secure" ? `The app forbids screenshots, only the list is available.\n${s.text}` : s.text || "(no elements reported, use the picture and @x,y taps)";
+      : s.blocked === "secure" ? s.text ? `The app forbids screenshots, only the list is available.\n${s.text}` : "The app forbids screenshots of this screen, so it is hidden from you. Leave it with back or home, or hand it to the user if the task needs it." : s.text || "(no elements reported, use the picture and @x,y taps)";
     tail.push({ type: "text", text: `${head}\nSCREEN ${s.app}${s.title ? ` / ${s.title}` : ""}\n${body}` });
     if (s.img) tail.push(image(s.img));
     for (const c of this.crops) tail.push({ type: "text", text: `Large picture of ${c.label}:` }, image(c.img));
@@ -921,7 +921,7 @@ export class Task {
     const w = this.waiting!, id = this.id;
     if (w.kind === "question") this.host.send({ t: "ask", id, ask: w.ask, kind: "question", text: w.text, options: this.options });
     else if (w.kind === "hand") this.host.send({ t: "ask", id, ask: w.ask, kind: "hand", text: w.text });
-    else this.host.send({ t: "ask", id, ask: w.ask, kind: "confirm", text: w.text, app: w.app ?? "", what: w.label, body: w.body ?? "" });
+    else this.host.send({ t: "ask", id, ask: w.ask, kind: "confirm", text: w.text, app: w.app ?? "", what: w.label, body: w.body ?? "", ...("at" in w.act && w.act.at && "x" in w.act.at ? { at: w.act.at } : {}) });
   }
 
   // ——— Small things ———
@@ -933,11 +933,13 @@ export class Task {
   private known(url: string, screen: Screen): boolean {
     let u: URL;
     try { u = new URL(url); } catch { return false; }
-    const host = u.hostname.replace(/^www\./, "");
-    if (/^(?:google|yandex|bing)\.[a-z]{2,3}$/.test(host)) return /^\/(?:search|maps)?(?:\/|$)/.test(u.pathname);
+    // "https://bank.com@evil.com" leads to evil.com and carries whatever stands before the @.
+    if (u.username || u.password) return false;
+    const host = u.host.replace(/^www\./, "");
+    if (SEARCH_SITES.test(host)) return /^\/(?:search|maps)?(?:\/|$)/.test(u.pathname);
     if (/^(?:ya\.ru|duckduckgo\.com|(?:m\.)?youtube\.com|(?:[a-z]{2,3}\.)?(?:m\.)?wikipedia\.org)$/.test(host)) return true;
     const has = (text: string, what: string) => text.toLowerCase().split(/[^\p{L}\p{N}.\/?&=%#:_~+-]+/u).some((w) => w.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[\/.,:?]+$/, "") === what);
-    const words = [this.led.request, ...(this.led.words ?? [])].join(" "), whole = (host + u.pathname + u.search).toLowerCase().replace(/[\/?]+$/, "");
+    const words = [this.led.request, ...(this.led.words ?? [])].join(" "), whole = (host + u.pathname + u.search + u.hash).toLowerCase().replace(/[\/?]+$/, "");
     return has(words, host) || words.toLowerCase().includes(whole) || has(screen.text, whole);
   }
 
@@ -974,6 +976,9 @@ export class Task {
   }
 }
 
+/** Search engines by their real addresses: "bing.icu" is somebody else. */
+const SEARCH_SITES = /^(?:bing\.com|yandex\.(?:ru|com|by|kz|uz|com\.tr)|google\.(?:com|ru|by|kz|am|ge|de|fr|es|it|pl|nl|pt|cz|at|ch|be|se|no|fi|dk|ie|gr|ro|ca|com\.(?:ua|tr|br|mx|ar|au|sg|hk|tw)|co\.(?:uk|in|jp|kr|il|nz|za|id|th|uz)))$/;
+
 const image = (b64: string): Part => ({ type: "image_url", image_url: { url: `data:image/${b64.startsWith("/9j") ? "jpeg" : "webp"};base64,${b64}` } });
 
 /** What share of the quote's words stand together on the screen, within one card. */
@@ -990,6 +995,15 @@ export function screenLine(s: Screen, id: number): { type: string; label: string
   const m = s.text.match(new RegExp(`^\\s*${id} (\\S+) ?(.*)$`, "m"));
   const spot = m?.[2]!.match(/@\d+,\d+(?=\s*(?:\([^)]*\)\s*)*$)/)?.[0];
   return m ? { ...(spot ? { spot } : {}), type: m[1]!, label: m[2]!.replace(/\s*\((?:selected|on|off|disabled|focused|hold)(?:, \w+)*\)\s*$/g, "").replace(/\s*@\d+,\d+$/, "").replace(/ = ".*"$/, "").trim() } : undefined;
+}
+
+/** The whole caption of the element named by its words, if there is exactly one. The phone looks for it in the same order. */
+export function caption(s: Screen, words: string): string | undefined {
+  const q = norm(words), all = s.text.split("\n").flatMap((l) => { const id = /^\s*(\d+) /.exec(l)?.[1], e = id ? screenLine(s, Number(id)) : undefined; return e?.label ? [{ ...e, n: norm(e.label) }] : []; });
+  if (!q) return;
+  const hit = [(n: string) => n === q, (n: string) => n.startsWith(q), (n: string) => n.includes(q)].map((f) => all.filter((e) => f(e.n))).find((x) => x.length) ?? [];
+  const live = hit.filter((e) => e.type !== "text"), left = live.length ? live : hit;
+  return left.length === 1 ? left[0]!.label : undefined;
 }
 
 /** Where a command ends. Text in quotes may take several lines, it is still one command. */

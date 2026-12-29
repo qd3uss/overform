@@ -18,8 +18,8 @@ android {
         applicationId = "io.github.qd3uss.overform"
         minSdk = 34
         targetSdk = 37
-        versionCode = 2
-        versionName = "0.2.0"
+        versionCode = 3
+        versionName = "0.2.1"
         buildConfigField("String", "SERVER_URL", secret("url"))
         buildConfigField("String", "SERVER_PIN", secret("pin"))
         buildConfigField("String", "DEVICE_TOKEN", secret("token"))
@@ -49,6 +49,7 @@ android {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20261213") // Android's own is only a stub in unit tests.
     implementation(platform("androidx.compose:compose-bom:2026.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.foundation:foundation")

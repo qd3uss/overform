@@ -30,7 +30,6 @@ export function quietest(pcm: Buffer, from: number): number {
 }
 
 export class Voice {
-  cost = 0;
   private done = "";
   private pcm = Buffer.alloc(0);
   private heardBytes = 0;
@@ -45,7 +44,9 @@ export class Voice {
   /** What language to expect. Empty: the model finds out by itself. */
   private lang: string;
 
-  constructor(emit: (text: string, final: boolean, error?: true) => void, lang = "") { this.emit = emit; this.lang = lang; }
+  private spend: (cost: number) => void;
+
+  constructor(emit: (text: string, final: boolean, error?: true) => void, lang = "", spend: (cost: number) => void = () => {}) { this.emit = emit; this.lang = lang; this.spend = spend; }
 
   push(chunk: Buffer) {
     if (this.over) return;
@@ -105,7 +106,7 @@ export class Voice {
   private async recognise(pcm: Buffer): Promise<string> {
     let last: unknown;
     for (const m of models.speech) {
-      try { const r = await transcribe(wav(pcm), m, undefined, this.lang.split(/[-_]/)[0] || undefined); this.cost += r.cost; return r.text; } catch (e) { last = e; }
+      try { const r = await transcribe(wav(pcm), m, undefined, this.lang.split(/[-_]/)[0] || undefined); this.spend(r.cost); return r.text; } catch (e) { last = e; }
     }
     throw last;
   }

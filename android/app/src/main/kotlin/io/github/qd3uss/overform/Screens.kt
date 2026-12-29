@@ -50,6 +50,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -63,6 +64,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /** The icon. Draws nothing itself: shows the card on top of whatever is open, or the setup if there is no access yet. */
 class MainActivity : Activity() {
@@ -182,6 +185,7 @@ private fun SetupPage(items: List<Setup.Item>, onBack: () -> Unit, onDone: () ->
     val engine = App.get(ctx).engine
     val known by engine.known.collectAsState()
     LaunchedEffect(Unit) { engine.known() }
+    val closed by produceState<List<String>?>(null) { value = withContext(Dispatchers.IO) { App.get(ctx).apps.all().filter { it.closed }.map { it.name } } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 28.dp)) {
         Words(if (items.all { it.ok }) stringResource(R.string.setup_all_ready) else stringResource(R.string.setup_needs), Type.big)
         Words(stringResource(R.string.setup_explain), Type.body, Modifier.padding(top = 10.dp, bottom = 22.dp), Ink.soft)
@@ -200,6 +204,12 @@ private fun SetupPage(items: List<Setup.Item>, onBack: () -> Unit, onDone: () ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Btn(stringResource(R.string.setup_start), true, enabled = must, onClick = onDone)
             if (must) Btn(stringResource(R.string.setup_history), false, onClick = onBack)
+        }
+        // Which apps are closed, by name: a bank missing from here is a reason to write to us.
+        closed?.let { list ->
+            Words(stringResource(R.string.setup_closed), Type.title, Modifier.padding(top = 36.dp, bottom = 6.dp))
+            Words(stringResource(if (list.isEmpty()) R.string.setup_closed_none else R.string.setup_closed_why), Type.small, color = Ink.faint)
+            if (list.isNotEmpty()) Words(list.joinToString(", "), Type.body, Modifier.padding(top = 10.dp), Ink.soft)
         }
         // The memory is shown in full, and any line can be erased.
         known?.takeIf { it.isNotEmpty() }?.let { list ->

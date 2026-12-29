@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { test } from "node:test";
 import { parseLine, show, type Line } from "../src/actions.ts";
 import { closeGoal, norm, openLedger, renderTask } from "../src/ledger.ts";
@@ -7,6 +8,7 @@ import { danger, rules } from "../src/safety.ts";
 import { assemble, honest, regular } from "../src/layout.ts";
 import { join, same } from "../src/study.ts";
 import { excerpt, lineEnd, screenLine, tidy, together } from "../src/task.ts";
+import { cases } from "./safety.cases.ts";
 
 const act = (s: string) => { const l = parseLine(s) as Extract<Line, { kind: "act" }>; assert.equal(l?.kind, "act", s); return l; };
 const mind = (s: string) => { const l = parseLine(s) as Extract<Line, { kind: "mind" }>; assert.equal(l?.kind, "mind", s); return l.mind; };
@@ -70,6 +72,7 @@ test("irreversible things are caught, ordinary ones are not", () => {
   for (const s of ["Оплатить", "Купить", "Оформить заказ", "Оплатить · 1 200 ₽", "1 200 ₽ · Оплатить", "Заказать", "#btn_pay", "Buy now", "Перевести"]) assert.equal(tap(s), "pay", s);
   for (const s of ["Удалить", "Стереть все данные", "Удалить чат", "Отменить заказ", "Очистить историю", "Выйти из аккаунта"]) assert.equal(tap(s), "lose", s);
   for (const s of ["Позвонить", "Видеозвонок"]) assert.equal(tap(s), "call", s);
+  for (const [label, around, want] of cases) assert.equal(danger({ op: "tap", at: { id: 1 } }, label, around), want ?? undefined, label);
   for (const s of ["Заказы", "Покупки · Заказать снова", "Отправления", "Удалённые", "Подписки", "Купоны", "Оплата", "Отменено 17 декабря", "Перевод", "Готово", "Сохранить", "", "#resend_hint", "#sender_name", "Крем · 261 ₽ · 4,9 · Купить в один клик завтра", "Да", "Подтвердить", "стереть"]) assert.equal(tap(s), undefined, s);
   assert.equal(danger({ op: "type", at: { id: 1 }, text: "привет", enter: true }, "Сообщение"), "send");
   assert.equal(danger({ op: "type", at: { id: 1 }, text: "привет", enter: false }, "Сообщение"), undefined);
@@ -84,6 +87,13 @@ test("irreversible things are caught, ordinary ones are not", () => {
   assert.equal(danger({ op: "tap", at: { id: 1 } }, "Да", "Вам удобен этот пункт выдачи?"), undefined);
   // The rules go to the phone: nothing that only JavaScript understands.
   for (const [, re] of [...rules.button, ...rules.named, ...rules.about]) assert.doesNotThrow(() => new RegExp(re, "iu"));
+});
+
+test("the phone is tested with these very rules and cases", () => {
+  // After a change of the rules: UPDATE=1 npm test
+  const file = new URL("../../android/app/src/test/resources/safety.json", import.meta.url), now = JSON.stringify({ rules, cases }, null, 1) + "\n";
+  if (process.env.UPDATE) { mkdirSync(new URL(".", file), { recursive: true }); writeFileSync(file, now); }
+  assert.equal(readFileSync(file, "utf8"), now, "run UPDATE=1 npm test");
 });
 
 test("torn rows and ads in a list", () => {

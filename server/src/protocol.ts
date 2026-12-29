@@ -82,8 +82,7 @@ export type Up =
   | { t: "answer"; id: string; epoch: number; ask: string; text: string }
   | { t: "cancel"; id: string }
   | { t: "more"; id: string; text: string; epoch: number }
-  | { t: "voice"; id: string; op: "start" | "end" | "cancel" }
-  | { t: "ping"; at: number };
+  | { t: "voice"; id: string; op: "start" | "end" | "cancel" };
 
 export interface Table { title: string; note?: string;
   /** The day the whole table is about: YYYY-MM-DD. The phone itself opens today's one and highlights the nearest time. */
@@ -117,11 +116,10 @@ export type Down =
   /** What was needed is found: reading n can stop. */
   | { t: "enough"; id: string; epoch: number; n: number }
   | { t: "ask"; id: string; ask: string; kind: "question"; text: string; options: string[] }
-  | { t: "ask"; id: string; ask: string; kind: "confirm"; text: string; app: string; what: string; body: string }
+  | { t: "ask"; id: string; ask: string; kind: "confirm"; text: string; app: string; what: string; body: string; at?: { x: number; y: number } }
   | { t: "ask"; id: string; ask: string; kind: "hand"; text: string }
   | { t: "over"; id: string; outcome: Outcome }
   | { t: "lost"; id: string }
   | { t: "trouble"; id: string; text: string }
   | { t: "heard"; id: string; text: string; final: boolean; error?: true }
-  | { t: "denied" }
-  | { t: "pong"; at: number };
+  | { t: "denied" };

@@ -77,6 +77,7 @@
     <string name="question_answer">Ответ</string>
     <string name="question_own_answer">Свой ответ</string>
     <string name="confirm_will_tap">Нажму «%1$s»</string>
+    <string name="confirm_no_name">У этой кнопки нет названия. Нажму место, которое вижу на снимке</string>
     <string name="confirm_yes">Подтвердить</string>
     <string name="confirm_no">Не надо</string>
     <string name="confirm_hint">Что изменить?</string>
@@ -137,6 +138,9 @@
     <string name="setup_enable">Включить</string>
     <string name="setup_start">Начать</string>
     <string name="setup_history">История</string>
+    <string name="setup_closed">Сюда не захожу</string>
+    <string name="setup_closed_why">Открою, только если назовёшь приложение в задаче</string>
+    <string name="setup_closed_none">Банков и паролей среди приложений не нашёл. Если они есть, не оставляй меня с ними</string>
     <string name="setup_known">Запомнил о тебе</string>
     <string name="setup_forget">Забыть</string>
     <string name="setup_screen">Видеть экран и нажимать</string>

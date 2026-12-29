@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdtempSync, appendFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import type { Server } from "node:http";
 import type { AppInfo, Down, Screen } from "../src/protocol.ts";
@@ -317,6 +319,28 @@ test("a site mentioned on the screen is not a reason to open any address on it",
   assert.equal(await opens("https://www.google.com/url?q=https://evil.example/anna", "1 btn A"), false);
   assert.equal(await opens("https://script.google.com/macros/x?d=anna", "1 btn A"), false);
   assert.equal(await opens("https://notgoogle.com/search?q=1", "1 btn A"), false);
+  assert.equal(await opens("https://bing.icu/search?q=anna", "1 btn A"), false);
+  assert.equal(await opens("https://www.google.co.uk/search?q=1", "1 btn A"), true);
+  // Everything that travels with the address counts, not only the path.
+  assert.equal(await opens("https://shop.example/order/12#mail=anna", "1 text Track it: https://shop.example/order/12"), false);
+  assert.equal(await opens("https://anna@shop.example/order/12", "1 text Track it: https://shop.example/order/12"), false);
+  assert.equal(await opens("https://google.com@evil.example/search", "1 btn A"), false);
+  assert.equal(await opens("https://shop.example:8443/order/12", "1 text Track it: https://shop.example/order/12"), false);
+});
+
+test("the card shows the whole caption, and a place without a name is handed to the phone", async () => {
+  const ask = async (line: string, text: string) => { answer(() => `> x\n${line}`); const { t, of } = make(plan({ mode: "change" })); await t.turn(0, [], screen(text)); assert.equal(of("do").length, 0); return of("ask")[0] as any; };
+  assert.equal((await ask('commit "Оплатить" "Оплатить заказ"', "1 text Оплатить можно позже\n2 btn Оплатить · 12 400 ₽")).what, "Оплатить · 12 400 ₽");
+  assert.equal((await ask('commit "Pay" "Pay"', "1 btn Pay now\n2 btn Pay later")).what, "Pay");
+  const q = await ask('commit @500,900 "Отправить"', "1 btn А");
+  assert.equal(q.what, ""); assert.deepEqual(q.at, { x: 500, y: 900 });
+});
+
+test("OK at the bottom of a long page is judged by what stands next to it", async () => {
+  const filler = Array.from({ length: 80 }, (_, i) => `${i + 10} text Paragraph number ${i} about nothing`).join("\n");
+  const asks = async (text: string) => { answer(() => '> x\ntap "Confirm"'); const { t, of } = make(plan({ mode: "change" })); await t.turn(0, [], screen(text)); return of("ask").length; };
+  assert.equal(await asks(`${filler}\n1 text A charge of $40 will be made\n2 btn Confirm`), 1);
+  assert.equal(await asks(`1 text A charge of $40 will be made\n${filler}\n2 btn Confirm`), 0);
 });
 
 test("in the middle of long work the guide looks at a question first", async () => {
@@ -765,4 +789,30 @@ test("facts after a stop and English cards: any language of the request", async 
   assert.deepEqual(await run("找到订单", "zh"), ["translated", 1]);
   assert.deepEqual(await run("finde die Bestellung", "de"), ["translated", 2]);
   assert.deepEqual(await run("find the order", "en"), ["Press the button", 2]);
+});
+
+test("help by hand reaches the task even if the pause was lost, and dictation is paid for by the task", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lt-"));
+  try {
+    answer((a) => who(a) === "planner" ? JSON.stringify(plan()) : "> x\ntap 1");
+    say(() => "do it");
+    const s = new S.Session(new D.Store(dir)), out: Down[] = [];
+    s.attach((m) => { out.push(m); }, { t: "hello", token: "", device: "", apps: [], tz: "", now: "" });
+    await s.on({ t: "voice", id: "v", op: "start" });
+    s.audio(Buffer.alloc(32_000, Buffer.from([0, 16])));
+    await s.on({ t: "voice", id: "v", op: "end" });
+    await until(() => out.some((m) => m.t === "heard" && m.final));
+    await s.on({ t: "start", id: "abcd-h", text: "do it", now: "", screen: screen("1 btn A") });
+    const cost = (s as any).task.cost;
+    assert.ok(Math.abs(cost - 0.0021) < 1e-9, `planner, driver and speech: ${cost}`);
+    // The phone says "resume" with what the user did, but the pause before it never came.
+    await s.on({ t: "resume", id: "abcd-h", epoch: 2, did: ['pressed "Later"'] });
+    await s.on({ t: "turn", id: "abcd-h", epoch: 2, results: [], screen: screen("1 btn B") });
+    assert.match(JSON.stringify(asked.at(-1)!.messages), /THE USER HELPED BY HAND just now and did this: pressed \\*"Later/);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("without a certificate the server says what to do", () => {
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL("../src/main.ts", import.meta.url))], { env: { ...process.env, DEVICE_TOKEN: "x", CERT: "/nowhere.pem", KEY: "/nowhere.pem", DATA: mkdtempSync(join(tmpdir(), "lt-")) }, encoding: "utf8" });
+  assert.equal(r.status, 1); assert.match(r.stderr, /Run tools\/setup/);
 });

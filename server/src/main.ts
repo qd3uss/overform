@@ -14,12 +14,19 @@ const token = sha(env.DEVICE_TOKEN ?? (() => { throw new Error("DEVICE_TOKEN is 
 
 const store = new Store(dir);
 const session = new Session(store);
-const http = createServer({ cert: readFileSync(env.CERT ?? `${dir}/cert.pem`), key: readFileSync(env.KEY ?? `${dir}/key.pem`), minVersion: "TLSv1.3" }, (_q, r) => { r.writeHead(404).end(); });
+const pem = (name: string, path: string) => { try { return readFileSync(path); } catch { console.error(`Cannot read ${path}. Run tools/setup and point ${name} at the file it made, see docs/setup.md`); process.exit(1); } };
+if (!env.OVERFORM_KEY) console.warn("OVERFORM_KEY is empty: the phone will connect, but no task will run until there is an OpenRouter key");
+const http = createServer({ cert: pem("CERT", env.CERT ?? `${dir}/cert.pem`), key: pem("KEY", env.KEY ?? `${dir}/key.pem`), minVersion: "TLSv1.3" }, (_q, r) => { r.writeHead(404).end(); });
 const wss = new WebSocketServer({ server: http, maxPayload: 8 << 20, perMessageDeflate: { threshold: 2048 } });
 
+/** Connections that have not shown the key yet. One phone needs one, the rest are strangers. */
+let strangers = 0;
 wss.on("connection", (ws, req) => {
+  if (strangers >= 8) return ws.terminate();
+  strangers++;
   // Without the device key a connection lives five seconds and gets nothing.
-  let ok = false, alive = true;
+  let ok = false, alive = true, counted = true;
+  const met = () => { if (counted) { counted = false; strangers--; } };
   const out = (m: Down) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
   const guard = setTimeout(() => ws.close(4001), 5000);
   const beat = setInterval(() => { if (!alive) return ws.terminate(); alive = false; ws.ping(); }, 20_000);
@@ -32,13 +39,13 @@ wss.on("connection", (ws, req) => {
     try { m = JSON.parse(String(data)); } catch { return; }
     if (!ok) {
       if (m?.t !== "hello" || typeof m.token !== "string" || !timingSafeEqual(sha(m.token), token)) { out({ t: "denied" }); return ws.close(4003); }
-      ok = true; clearTimeout(guard);
+      ok = true; met(); clearTimeout(guard);
       return session.attach(out, m);
     }
     if (!m || typeof m !== "object" || !session.owns(out)) return;
     session.on(m).catch((e) => console.error("message", m.t, (e as Error).stack));
   });
-  ws.on("close", () => { clearTimeout(guard); clearInterval(beat); session.detach(out); });
+  ws.on("close", () => { met(); clearTimeout(guard); clearInterval(beat); session.detach(out); });
   ws.on("error", () => {});
 });
 

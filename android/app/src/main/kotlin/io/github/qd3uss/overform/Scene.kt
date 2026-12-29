@@ -435,9 +435,18 @@ private fun Wave(dict: Dictation) {
 /** How the line begins: waits to be touched, listens at once, or takes over the keyboard that is already open. */
 private enum class Start { NONE, VOICE, KEYS }
 
+/** What has been said or typed so far. The buttons next to the line send it too, so they wait for the last words like the line itself does. */
+private class Draft {
+    var text by mutableStateOf("")
+    var finish: suspend () -> Unit = {}
+    private var busy = false
+    /** null: a press has already been taken. */
+    suspend fun take(): String? { if (busy) return null; busy = true; try { finish(); return text.trim() } finally { busy = false } }
+}
+
 /** The "say or type" line: a correction on pause, an answer of your own, a follow-up to the result. */
 @Composable
-private fun Say(hint: String, stage: Stage, onText: (String) -> Unit = {}, start: Start = Start.NONE, onSend: (String) -> Unit) {
+private fun Say(hint: String, stage: Stage, draft: Draft = remember { Draft() }, start: Start = Start.NONE, onSend: (String) -> Unit) {
     val ctx = LocalContext.current
     val dict = remember { Dictation(ctx) }
     val listening by dict.on.collectAsState()
@@ -446,18 +455,19 @@ private fun Say(hint: String, stage: Stage, onText: (String) -> Unit = {}, start
     val fm = LocalFocusManager.current
     val kb = LocalSoftwareKeyboardController.current
     val scope = rememberCoroutineScope()
-    Speech(dict, text.text) { text = TextFieldValue(it, TextRange(it.length)); onText(it) }
+    Speech(dict, text.text) { text = TextFieldValue(it, TextRange(it.length)); draft.text = it }
     LaunchedEffect(Unit) { when (start) { Start.VOICE -> dict.start(); Start.KEYS -> { delay(60); runCatching { focus.requestFocus() } } else -> {} } }
     LaunchedEffect(text.text, listening) { stage.draft = text.text.isNotBlank() || listening }
     DisposableEffect(Unit) { onDispose { dict.cancel(); stage.hold(false); stage.draft = false } }
-    fun send() { scope.launch { dict.finish()?.let { delay(30) }; val t = text.text.trim(); if (t.isNotEmpty()) { fm.clearFocus(); stage.hold(false); onSend(t) } } }
+    draft.finish = { dict.finish()?.let { delay(30) } }
+    fun send() { scope.launch { val t = draft.take().orEmpty(); if (t.isNotEmpty()) { fm.clearFocus(); stage.hold(false); onSend(t) } } }
 
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink.raised).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.weight(1f).heightIn(min = 44.dp), Alignment.CenterStart) {
             if (listening && text.text.isEmpty()) Wave(dict)
             else if (text.text.isEmpty()) Words(hint, Type.body, color = Ink.faint, lines = 1)
             BasicTextField(
-                text, { if (it.text != text.text) dict.cancel(); text = it; onText(it.text) },
+                text, { if (it.text != text.text) dict.cancel(); text = it; draft.text = it.text },
                 Modifier.fillMaxWidth().heightIn(max = 120.dp).focusRequester(focus).onFocusChanged { if (it.isFocused) { scope.launch { dict.finish() }; stage.hold(true); scope.launch { delay(90); kb?.show() } } },
                 textStyle = Type.body, cursorBrush = cursor,
                 keyboardOptions = KeyboardOptions(KeyboardCapitalization.Sentences, imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { send() }),
@@ -488,7 +498,9 @@ private fun Head(engine: Engine, content: @Composable () -> Unit) = Row(Modifier
 @Composable
 private fun Pause(f: Face.Pause, stage: Stage, engine: Engine) {
     val armed = armed()
-    var typed by remember { mutableStateOf("") }
+    val draft = remember { Draft() }
+    val scope = rememberCoroutineScope()
+    fun goOn() { scope.launch { draft.take()?.let { engine.carryOn(it.ifEmpty { null }) } } }
     Column(Modifier.padding(16.dp)) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
             Words(stringResource(if (f.talk) R.string.talk_title else R.string.pause_title), Type.big)
@@ -497,11 +509,11 @@ private fun Pause(f: Face.Pause, stage: Stage, engine: Engine) {
             if (f.note.isNotEmpty()) { Spacer(Modifier.height(4.dp)); Words(f.note, Type.small, color = Ink.warn) }
         }
         // The keyboard of the app under the card is still open: from now on it writes to us, not there.
-        val line = @Composable { Say(stringResource(if (f.talk) R.string.talk_hint else R.string.pause_hint), stage, { typed = it }, if (f.typing) Start.KEYS else if (f.talk) Start.VOICE else Start.NONE) { engine.carryOn(it) } }
+        val line = @Composable { Say(stringResource(if (f.talk) R.string.talk_hint else R.string.pause_hint), stage, draft, if (f.typing) Start.KEYS else if (f.talk) Start.VOICE else Start.NONE) { engine.carryOn(it) } }
         if (f.talk) {
             Spacer(Modifier.height(18.dp)); line()
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), Arrangement.spacedBy(10.dp)) {
-                Btn(stringResource(R.string.hand_go_on), false, 1.35f, armed) { engine.carryOn(typed.trim().ifEmpty { null }) }
+                Btn(stringResource(R.string.hand_go_on), false, 1.35f, armed) { goOn() }
                 Btn(stringResource(R.string.hand_enough), false, enabled = armed) { engine.cancel() }
             }
             return@Column
@@ -510,7 +522,7 @@ private fun Pause(f: Face.Pause, stage: Stage, engine: Engine) {
             if (f.why == Why.SERVICE) {
                 val ctx = LocalContext.current
                 Btn(stringResource(R.string.pause_enable_access), true) { ctx.startActivity(Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
-            } else Btn(stringResource(R.string.pause_yes), true, 1.35f, armed) { engine.carryOn(typed.trim().ifEmpty { null }) }
+            } else Btn(stringResource(R.string.pause_yes), true, 1.35f, armed) { goOn() }
             Btn(stringResource(R.string.pause_no), false, enabled = armed) { engine.cancel() }
         }
         line()
@@ -535,7 +547,7 @@ private fun Question(f: Face.Question, stage: Stage, engine: Engine) {
 private fun Confirm(f: Face.Confirm, stage: Stage, engine: Engine) {
     // The finger could have been on its way to the screen to stop the agent: for the first half second the buttons do not listen.
     val armed = armed(550)
-    var typed by remember { mutableStateOf("") } // Started typing a correction: the previous text can no longer be confirmed by accident.
+    val draft = remember { Draft() } // Started typing a correction: the previous text can no longer be confirmed by accident.
     Column(Modifier.padding(16.dp)) {
         Head(engine) {
             Words(f.app, Type.small, color = Ink.faint, lines = 1)
@@ -543,19 +555,21 @@ private fun Confirm(f: Face.Confirm, stage: Stage, engine: Engine) {
             Words(f.text, Type.title)
             // The button's caption did not fit on ours: show it in full, these are the app's own words.
             if (f.what.length > 18 && f.what.any(Char::isLetter) && !f.what.startsWith("#")) { Spacer(Modifier.height(6.dp)); Words(stringResource(R.string.confirm_will_tap, f.what), Type.small, color = Ink.soft, lines = 2) }
+            else if (f.nameless) { Spacer(Modifier.height(6.dp)); Words(stringResource(R.string.confirm_no_name), Type.small, color = Ink.warn) }
         }
         if (f.body.isNotBlank() && !f.text.contains(f.body.trim())) Box(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink.raised).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(16.dp)) { Words(f.body) }
         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
-            Btn(f.what.takeIf { it.length in 3..18 && it.any(Char::isLetter) && !it.startsWith("#") } ?: stringResource(R.string.confirm_yes), true, 1.35f, armed && typed.isBlank()) { engine.answer(f.id, "yes") }
+            Btn(f.what.takeIf { it.length in 3..18 && it.any(Char::isLetter) && !it.startsWith("#") } ?: stringResource(R.string.confirm_yes), true, 1.35f, armed && draft.text.isBlank()) { engine.answer(f.id, "yes") }
             Btn(stringResource(R.string.confirm_no), false, enabled = armed) { engine.answer(f.id, "no") }
         }
-        Say(stringResource(R.string.confirm_hint), stage, { typed = it }) { engine.answer(f.id, it) }
+        Say(stringResource(R.string.confirm_hint), stage, draft) { engine.answer(f.id, it) }
     }
 }
 
 @Composable
 private fun Hand(f: Face.Hand, stage: Stage, engine: Engine) {
-    var typed by remember { mutableStateOf("") }
+    val draft = remember { Draft() }
+    val scope = rememberCoroutineScope()
     Column(Modifier.padding(16.dp)) {
         Column(Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp)) {
             Words(stringResource(R.string.hand_title), Type.big)
@@ -565,10 +579,10 @@ private fun Hand(f: Face.Hand, stage: Stage, engine: Engine) {
             Words(stringResource(R.string.hand_explain), Type.small, color = Ink.faint)
         }
         Row(Modifier.fillMaxWidth().padding(top = 20.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp)) {
-            if (typed.isBlank()) Btn(stringResource(R.string.hand_will_do), true, 1.35f) { engine.engage() } else Btn(stringResource(R.string.hand_go_on), true, 1.35f) { engine.answer(f.id, typed.trim()) }
+            if (draft.text.isBlank()) Btn(stringResource(R.string.hand_will_do), true, 1.35f) { engine.engage() } else Btn(stringResource(R.string.hand_go_on), true, 1.35f) { scope.launch { draft.take()?.let { engine.answer(f.id, it) } } }
             Btn(stringResource(R.string.hand_enough), false) { engine.cancel() }
         }
-        Say(stringResource(R.string.hand_hint), stage, { typed = it }) { engine.answer(f.id, it) }
+        Say(stringResource(R.string.hand_hint), stage, draft) { engine.answer(f.id, it) }
     }
 }
 

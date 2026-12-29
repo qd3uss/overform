@@ -35,7 +35,7 @@ sealed interface Face {
      */
     data class Together(val title: String, val goal: String, val low: Boolean, val ask: Hand? = null, val hushed: Boolean = false, val until: Long = 0, val span: Long = 0, val note: String = "", val typing: Boolean = false, val closed: Boolean = false) : Face
     data class Question(val id: String, val text: String, val options: List<String>) : Face
-    data class Confirm(val id: String, val text: String, val app: String, val what: String, val body: String) : Face
+    data class Confirm(val id: String, val text: String, val app: String, val what: String, val body: String, val nameless: Boolean = false) : Face
     data class Hand(val id: String, val text: String) : Face
     data class Over(val id: String, val request: String, val outcome: Outcome) : Face
 }
@@ -172,7 +172,9 @@ class Engine(private val ctx: App) {
         if (!online(id)) return@launch
         // The task has not really started yet: just start it over together with the correction.
         if (!started) { begin(listOfNotNull(request, say).joinToString(". ")); return@launch }
-        link.send(msg("resume").put("id", id).put("epoch", epoch).apply { say?.let { put("say", it) }; did?.let { put("did", JSONArray(it)) } })
+        val sent = link.send(msg("resume").put("id", id).put("epoch", epoch).apply { say?.let { put("say", it) }; did?.let { put("did", JSONArray(it)) } })
+        // Told once. If it did not go out, the next "go on" will tell it.
+        if (sent) this@Engine.did.clear()
     }
 
     /** A closed app that the person named stays open until the end of the task, even if we are restarted. */
@@ -373,7 +375,8 @@ class Engine(private val ctx: App) {
             }, talk, why == Why.TOUCH && f is Face.Together && f.typing) else f
         }
         if (was !is Face.Work && was !is Face.Together) return
-        svc?.guard?.keyboard(true)
+        // Called without a touch, from the icon: the guard still holds the screen and would swallow the first tap on the card.
+        svc?.guard?.let { if (it.armed) it.drop() else it.keyboard(true) }
         coop?.cancel()
         if (why == Why.SCREEN_OFF) { val h = (was as? Face.Together)?.ask; if (h != null) ctx.notes.asked(h.text) else ctx.notes.paused(title) }
         // The agent was already standing still and the server knows it: only the card has changed.
@@ -458,7 +461,11 @@ class Engine(private val ctx: App) {
         val id = m.getString("ask"); val text = m.getString("text")
         when (m.getString("kind")) {
             "question" -> face.value = Face.Question(id, text, m.strings("options"))
-            "confirm" -> face.value = Face.Confirm(id, text, m.optString("app"), m.optString("what"), m.optString("body"))
+            "confirm" -> {
+                // Only a place on the picture was named: say what really lies there, or that it has no name.
+                val at = m.optJSONObject("at"); val what = m.optString("what").ifEmpty { at?.let { svc?.hands?.nameAt(it.getDouble("x"), it.getDouble("y")) }.orEmpty() }
+                face.value = Face.Confirm(id, text, m.optString("app"), what, m.optString("body"), nameless = at != null && what.isEmpty())
+            }
             // A request to do something by hand: a narrow ribbon rather than a card, which would cover exactly what has to be tapped.
             else -> { acts = 0; join(Face.Hand(id, text)) }
         }
@@ -601,9 +608,11 @@ class Engine(private val ctx: App) {
         val (pic, secure) = s.eyes.picture(shot)
         val t2 = SystemClock.uptimeMillis()
         s.hands.shot = shot
+        val veiled = secure && shot.pkg !in ctx.apps.allowed
+        s.hands.hidden = if (veiled) shot.where else null
         val img = pic?.let { b -> s.eyes.encode(b, 440, 60).also { b.recycle() } }
         android.util.Log.i("overform", "screen ${shot.app}/${shot.title} els=${shot.els.size} chars=${shot.text.length} read=${t1 - t} pic=${t2 - t1} enc=${SystemClock.uptimeMillis() - t2} img=${img?.length}")
-        return JSONObject().put("v", shot.v).put("app", shot.app).put("pkg", shot.pkg).put("title", shot.title).put("text", if (secure && shot.pkg !in ctx.apps.allowed) "" else shot.text).put("hash", shot.hash)
+        return JSONObject().put("v", shot.v).put("app", shot.app).put("pkg", shot.pkg).put("title", shot.title).put("text", if (veiled) "" else shot.text).put("hash", shot.hash)
             .put("kb", shot.keyboard).put("loading", shot.loading).put("now", clock()).apply {
                 (shot.blocked ?: if (secure) "secure" else null)?.let { put("blocked", it) }
                 img?.let { put("img", it) }

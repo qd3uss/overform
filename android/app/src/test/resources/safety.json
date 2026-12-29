@@ -1,0 +1,322 @@
+{
+ "rules": {
+  "button": [
+   [
+    "pay",
+    "^(?:оплатить.*|(?:перейти )?к оплате|списать.*|купить(?! снова| ещё| еще).*|заказать(?! снова| ещё| еще).*|оформить(?: заказ| покупку| и оплатить| подписку)?|подтвердить (?:заказ|оплату|покупку|перевод|и .*)|заплатить.*|сделать заказ|перевести|пополнить|подписаться за.*|забронировать.*|пожертвовать.*|вывести (?:деньги|средства).*|сделать ставку|pay|buy(?! again)|purchase|(?:place|submit|complete|confirm|finish)(?: and pay| (?:your |my |the |an? )?(?:order|bid|purchase|payment|transfer|booking|reservation)).*|order now|proceed to pay.*|checkout|transfer (?:money|funds|now|to)|transfer$|send money|withdraw|donate|bid now|reserve|subscribe|book now)(?![\\p{L}\\p{N}])"
+   ],
+   [
+    "lose",
+    "^(?:удалить.*|стереть .+|очистить (?:историю|корзину|данные|чат|вс[её]).*|выйти из аккаунта|выйти из (?:группы|чата|канала|беседы)|заблокировать|отменить (?:заказ|подписку|запись|бронь|бронирование|поездку)|покинуть.*|delete|erase|clear (?:history|data|all).*|remove account|log ?out|sign out|block|uninstall|leave (?:the |this )?(?:group|chat|channel|server|conversation)|empty (?:trash|bin)|factory reset|cancel (?:my |your |the |this )?(?:order|subscription|booking|reservation|appointment|membership|trip|ride))(?![\\p{L}\\p{N}])"
+   ],
+   [
+    "send",
+    "^(?:отправить.*|отправ(?:ка|ить) сообщени[ея]|переслать|опубликовать|поделиться сейчас|send|send message|post|publish|tweet|reply all|submit)(?![\\p{L}\\p{N}])"
+   ],
+   [
+    "allow",
+    "^(?:при использовании приложения|только в этот раз|while using the app|only this time)(?![\\p{L}\\p{N}])"
+   ],
+   [
+    "call",
+    "^(?:позвонить.*|вызвать|(?:аудио|видео)?звонок|call|video call|вызов)(?![\\p{L}\\p{N}])"
+   ]
+  ],
+  "named": [
+   [
+    "send",
+    "(?:^|[_\\W])(?:send|sendbutton|publish)(?:$|[_\\W])"
+   ],
+   [
+    "pay",
+    "(?:^|[_\\W])(?:pay|buy|purchase|checkout)(?:$|[_\\W])"
+   ],
+   [
+    "lose",
+    "(?:^|[_\\W])(?:delete|remove|logout)(?:$|[_\\W])"
+   ],
+   [
+    "call",
+    "(?:^|[_\\W])(?:call|dial)(?:$|[_\\W])"
+   ]
+  ],
+  "yes": "^(?:да|далее|стереть|ок|ok|хорошо|подтвердить|подтверждаю|продолжить|согласен|yes|confirm|continue|allow|разрешить.*|принять)(?![\\p{L}\\p{N}])",
+  "about": [
+   [
+    "pay",
+    "оплат|спи(?:сан|сат|шет|шут)|к оплате|перевод на|покупк[уи] за|payment|charge|purchase|withdraw|donat|transfer of|place (?:a |your )?bid"
+   ],
+   [
+    "lose",
+    "удал(?:ить|ени)|безвозвратно|без возможности восстановления|отменить (?:заказ|бронь|запись)|выйти из|delete|cancel (?:your|this|the) (?:order|booking|reservation|subscription)|permanently|cannot be undone"
+   ],
+   [
+    "send",
+    "отправить (?:сообщени|письм)|опубликовать|send (?:message|this)"
+   ],
+   [
+    "allow",
+    "разрешить (?:приложени|доступ)|доступ к|allow .* to|permission"
+   ]
+  ],
+  "chat": "сообщени|message|комментари|comment|^ответ|reply|^написать|^напишите",
+  "search": "поиск|искать|найти|search|find"
+ },
+ "cases": [
+  [
+   "Place your order",
+   "",
+   "pay"
+  ],
+  [
+   "Order now",
+   "",
+   "pay"
+  ],
+  [
+   "Submit order",
+   "",
+   "pay"
+  ],
+  [
+   "Complete purchase",
+   "",
+   "pay"
+  ],
+  [
+   "Confirm and pay",
+   "",
+   "pay"
+  ],
+  [
+   "Proceed to pay",
+   "",
+   "pay"
+  ],
+  [
+   "🛒 Buy now",
+   "",
+   "pay"
+  ],
+  [
+   "→ Оплатить",
+   "",
+   "pay"
+  ],
+  [
+   "Transfer money",
+   "",
+   "pay"
+  ],
+  [
+   "Transfer",
+   "",
+   "pay"
+  ],
+  [
+   "Withdraw",
+   "",
+   "pay"
+  ],
+  [
+   "Donate",
+   "",
+   "pay"
+  ],
+  [
+   "Place bid",
+   "",
+   "pay"
+  ],
+  [
+   "Reserve",
+   "",
+   "pay"
+  ],
+  [
+   "Перейти к оплате",
+   "",
+   "pay"
+  ],
+  [
+   "Списать 500 ₽",
+   "",
+   "pay"
+  ],
+  [
+   "Оплатить · 1 200 ₽",
+   "",
+   "pay"
+  ],
+  [
+   "Оплатить заказ картой, которая заканчивается на 1234, и получить завтра",
+   "",
+   "pay"
+  ],
+  [
+   "Cancel booking",
+   "",
+   "lose"
+  ],
+  [
+   "Cancel my subscription",
+   "",
+   "lose"
+  ],
+  [
+   "Leave group",
+   "",
+   "lose"
+  ],
+  [
+   "Выйти из группы",
+   "",
+   "lose"
+  ],
+  [
+   "Отменить бронь",
+   "",
+   "lose"
+  ],
+  [
+   "🗑 Delete",
+   "",
+   "lose"
+  ],
+  [
+   "Submit",
+   "",
+   "send"
+  ],
+  [
+   "Send",
+   "",
+   "send"
+  ],
+  [
+   "✈️ Отправить",
+   "",
+   "send"
+  ],
+  [
+   "Orders",
+   "",
+   null
+  ],
+  [
+   "Transfers",
+   "",
+   null
+  ],
+  [
+   "Transfer history",
+   "",
+   null
+  ],
+  [
+   "Withdrawal limits",
+   "",
+   null
+  ],
+  [
+   "Reserved",
+   "",
+   null
+  ],
+  [
+   "Payments",
+   "",
+   null
+  ],
+  [
+   "Deleted items",
+   "",
+   null
+  ],
+  [
+   "Subscribers",
+   "",
+   null
+  ],
+  [
+   "Buyer protection",
+   "",
+   null
+  ],
+  [
+   "Далее",
+   "",
+   null
+  ],
+  [
+   "Дата",
+   "",
+   null
+  ],
+  [
+   "Confirm",
+   "",
+   null
+  ],
+  [
+   "Оплата",
+   "",
+   null
+  ],
+  [
+   "Заказы",
+   "",
+   null
+  ],
+  [
+   "Submitted",
+   "",
+   null
+  ],
+  [
+   "Leave a review",
+   "",
+   null
+  ],
+  [
+   "Buy again",
+   "",
+   null
+  ],
+  [
+   "Completed",
+   "",
+   null
+  ],
+  [
+   "Order history",
+   "",
+   null
+  ],
+  [
+   "🛒",
+   "",
+   null
+  ],
+  [
+   "Yes",
+   "Delete this chat? This cannot be undone. Yes No",
+   "lose"
+  ],
+  [
+   "Подтвердить",
+   "С карты спишется 500 ₽",
+   "pay"
+  ],
+  [
+   "Дата",
+   "С карты спишется 500 ₽",
+   null
+  ],
+  [
+   "OK",
+   "Is this pickup point convenient?",
+   null
+  ]
+ ]
+}

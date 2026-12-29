@@ -8,7 +8,7 @@ const HAIKU: ModelSpec = { id: "anthropic/claude-haiku-5.5", order: ["claude-on-
 /** The same model is sold at prices seven times apart: we do not take the expensive providers. */
 const CHEAP = { prompt: 0.25, completion: 0.8 };
 
-/** Roles. The first model is the main one, the rest are spares. The reasons for the choice are in DESIGN.md, section 12. */
+/** Roles. The first model is the main one, the rest are spares. What each role does is in docs/architecture.md. */
 export const models = {
   driver: pick("DRIVER", [HAIKU, { id: "deepseek/deepseek-v4.1-flash-1214", sort: "latency" }]),
   /** The same driver, but with a short think: for a few steps after it got confused. */

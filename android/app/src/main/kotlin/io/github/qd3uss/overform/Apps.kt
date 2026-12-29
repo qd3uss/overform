@@ -7,6 +7,7 @@ import android.content.res.Configuration
 import android.os.Process
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 /** Installed apps of the personal profile. The work profile and the secure folder are left alone. */
@@ -19,13 +20,14 @@ class Apps(private val ctx: Context) {
     @Volatile private var cache: List<App> = emptyList()
     @Volatile private var readAt = 0L
     private val english = ConcurrentHashMap<String, String>()
+    private val warming = AtomicBoolean()
 
     /** Opening the resources of every app takes a second or two, so it is done once, ahead of time and on the side. */
     fun warm() {
         if (Locale.getDefault().language == "en") return
+        if (!warming.compareAndSet(false, true)) return
         thread(name = "app names", priority = Thread.MIN_PRIORITY) {
-            for (a in all()) english.computeIfAbsent(a.pkg) { inEnglish(it) }
-            readAt = 0
+            try { for (a in all()) english.computeIfAbsent(a.pkg) { inEnglish(it) }; readAt = 0 } finally { warming.set(false) }
         }
     }
 
@@ -45,6 +47,8 @@ class Apps(private val ctx: Context) {
                     english[it.applicationInfo.packageName]?.takeIf { e -> e.isNotBlank() && !e.equals(it.label.toString().flat(), true) }) }
                 .distinctBy { it.pkg + it.name }.sortedBy { it.name.lowercase() }
             readAt = now
+            // An app was installed after the start: its English name is needed too.
+            if (cache.any { !english.containsKey(it.pkg) }) warm()
         }
         return cache
     }
@@ -63,7 +67,7 @@ class Apps(private val ctx: Context) {
     /** Allow only those closed apps whose name is actually spoken in the request. */
     fun named(request: String): Set<String> {
         val said = request.plain().split(NOT_WORD).filter { it.length > 2 }
-        return all().filter { it.closed && (named(it.name, said) || request.plain().contains(it.name.plain()) && it.name.length > 4) }.map { it.pkg }.toSet()
+        return all().filter { a -> a.closed && listOfNotNull(a.name, a.aka).any { named(it, said) || request.plain().contains(it.plain()) && it.length > 4 } }.map { it.pkg }.toSet()
     }
 
     /** "Yandex Market" does not open Yandex Bank: generic words of a name do not count, and all the telling ones must be spoken. */
@@ -79,23 +83,27 @@ class Apps(private val ctx: Context) {
         return runCatching { ctx.startActivity(i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)) }.isSuccess
     }
 
-    private fun private(pkg: String, label: String): Boolean {
-        val p = pkg.lowercase()
-        return PRIVATE.any { p.contains(it) } || PRIVATE_NAMES.containsMatchIn(label.lowercase())
-    }
+    companion object {
+        /** Money, passwords and codes. The list is in the open: the setup page shows which of the installed apps it closes. */
+        fun private(pkg: String, label: String): Boolean {
+            val p = pkg.lowercase()
+            return PRIVATE.any { p.contains(it) } || PRIVATE_NAMES.containsMatchIn(label.lowercase())
+        }
 
-    private companion object {
-        val PRIVATE = listOf(
+        private val PRIVATE = listOf(
             "bank", "tinkoff", "sber", "alfabank", "vtb", "raiffeisen", "gosuslugi", "rostel", "authenticator", "bitwarden", "keepass", "1password",
             "lastpass", "dashlane", "ru.yandex.key", "wallet", "samsung.android.spay", "wbpayclient", "crypto", "metamask", "trustwallet", "binance", "bybit",
             "samsungpass", "samsung.android.authfw", "proton.android.pass", "authy", "aegis", "mirpay", "yoo.money", "yandex.money", "fns.lkfl",
+            "com.chase", "paypal", "venmo", "squareup.cash", "revolut", "getmondo", "transferwise", "wellsfargo", "infonow.bofa", "capitalone", "com.citi", "com.usaa", "americanexpress", "zellepay",
+            "number26", "klarna", "barclays", "hsbc", "santander", "schwab", "fidelity", "etrade", "coinbase", "robinhood", "kraken", "app.phantom", "ledger.live",
+            "nordpass", "enpass", "roboform", "com.okta", "duosecurity", "twofasapp", "freeotp", "ente.auth",
             // SMS holds sign-in codes. Ask by the app's name to have the messages read, and it will open.
             "samsung.android.messaging", "apps.messaging", "securefolder", "zenmoney", "investor", "investing", "knox",
         )
-        val PLAIN = setOf("ключ", "альфа", "карта", "деньги", "пароли", "пароль", "код")
-        val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
-        val COMMON = setOf("яндекс", "yandex", "google", "samsung", "онлайн", "online", "мобильный", "приложение", "банк", "bank", "for", "для", "app", "mobile", "кошелек", "wallet", "pay")
-        val PRIVATE_NAMES = Regex("банк|bank|т-банк|госуслуг|пароли|passwords?|кошел[её]к|wallet|аутентификатор|authenticator")
+        private val PLAIN = setOf("cash", "ключ", "альфа", "карта", "деньги", "пароли", "пароль", "код")
+        private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
+        private val COMMON = setOf("яндекс", "yandex", "google", "samsung", "онлайн", "online", "мобильный", "приложение", "банк", "bank", "for", "для", "app", "mobile", "кошелек", "wallet", "pay")
+        private val PRIVATE_NAMES = Regex("банк|bank|т-банк|госуслуг|пароли|passwords?|кошел[её]к|wallet|аутентификатор|authenticator")
     }
 }
 
