@@ -64,7 +64,7 @@ export function parseLine(raw: string): Line | undefined {
       if (!app) return bad("open needs an app name");
       return /^https?:\/\//i.test(app) ? act({ op: "link", url: app }) : act({ op: "open", app });
     }
-    case "link": return /^[a-z][a-z0-9+.-]*:/i.test(rest) ? act({ op: "link", url: rest.replace(/^"|"$/g, "") }) : bad("link needs a full address");
+    case "link": { const url = rest.replace(/^["«“]|["»”]$/g, ""); return /^[a-z][a-z0-9+.-]*:/i.test(url) ? act({ op: "link", url }) : bad("link needs a full address"); }
     case "tap": case "click": case "hold": {
       const t = target(rest) ?? (rest && rest.length < 60 ? { at: { text: rest } } : undefined);
       if (!t) return bad(`${op} needs an element number`);
@@ -83,7 +83,7 @@ export function parseLine(raw: string): Line | undefined {
       return act({ op: "type", at: t.at, text: unq(q, 1), enter: !!q[4] });
     }
     case "scroll": {
-      const d = rest.match(/^(down|up|left|right|вниз|вверх|влево|вправо)\b\s*(.*)$/i);
+      const d = rest.match(/^(down|up|left|right|вниз|вверх|влево|вправо)(?![\p{L}\p{N}])\s*(.*)$/iu);
       const alt = d ? undefined : rest.match(/^(.*?)\s+(down|up|left|right)$/i);
       const dir = DIRS[(d?.[1] ?? alt?.[2] ?? "").toLowerCase() as keyof typeof DIRS];
       if (!dir) return bad("scroll needs a direction: scroll down 7");

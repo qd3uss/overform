@@ -13,6 +13,7 @@ import android.view.Display
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityNodeInfo.AccessibilityAction
 import android.view.accessibility.AccessibilityWindowInfo
+import android.text.InputType
 import java.io.ByteArrayOutputStream
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -23,6 +24,16 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 
+/** A password stays a password when the "eye" next to it shows its letters. */
+val AccessibilityNodeInfo.secret: Boolean get() = isPassword || inputType.let { t ->
+    val kind = t and InputType.TYPE_MASK_VARIATION
+    when (t and InputType.TYPE_MASK_CLASS) {
+        InputType.TYPE_CLASS_TEXT -> kind == InputType.TYPE_TEXT_VARIATION_PASSWORD || kind == InputType.TYPE_TEXT_VARIATION_WEB_PASSWORD
+        InputType.TYPE_CLASS_NUMBER -> kind == InputType.TYPE_NUMBER_VARIATION_PASSWORD
+        else -> false
+    }
+}
+
 /** An element the model sees. sig tells a live button from a reused list row. */
 class El(val id: Int, val node: AccessibilityNodeInfo, val kind: String, val label: String, val box: Rect, val sig: String, val hint: String? = null)
 
@@ -31,11 +42,15 @@ class Shot(
     val els: List<El>, val keyboard: Boolean, val loading: Boolean, val blocked: String?, val windows: List<Pair<Int, Rect>>,
     /** The app itself marked this window as sensitive: sign-in, accounts, permissions. */
     val guarded: Boolean = false,
+    /** What is typed into the fields, whole: the model gets only the beginning of a long text. */
+    val typed: List<String> = emptyList(),
 ) {
+    /** The same screen for those who may not see it. */
+    fun veiled() = Shot(v, app, pkg, title, "", hash, emptyList(), keyboard, loading, "secure", windows, guarded)
     fun el(id: Int) = els.firstOrNull { it.id == id }
     /** Where we are and what has been typed. The person's consent holds only while this has not changed. */
     val where get() = "$pkg|$title"
-    val place by lazy { "$pkg|$title|" + text.lineSequence().filter { INPUT.containsMatchIn(it) }.joinToString("|") { it.trim().substringAfter(' ').replace(" (focused)", "") } }
+    val place by lazy { "$pkg|$title|" + text.lineSequence().filter { INPUT.containsMatchIn(it) }.joinToString("|") { it.trim().substringAfter(' ').replace(" (focused)", "") } + typed.hashCode() }
     private companion object { val INPUT = Regex("^\\s*\\d+ input ") }
 }
 
@@ -67,15 +82,18 @@ class Eyes(private val svc: AgentService, private val apps: Apps) {
     fun shut(): Boolean {
         if (svc.getSystemService(android.app.KeyguardManager::class.java).isKeyguardLocked) return true
         if (svc.windows.any { it.type == AccessibilityWindowInfo.TYPE_SYSTEM && it.isFocused }) return true
-        if (svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.isPassword == true) return true
+        if (svc.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.secret == true) return true
         return taskWindows().firstOrNull()?.root?.packageName?.toString()?.let(apps::isClosed) == true
     }
+
+    /** A closed app is in front right now, whatever was there when the command was given. */
+    fun closed(): Boolean = taskWindows().firstOrNull()?.root?.packageName?.toString()?.let(apps::isClosed) == true
 
     val keyboardOpen: Boolean get() = svc.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD && Rect().also(it::getBoundsInScreen).height() > 200 }
 
     // ——— The list ———
 
-    private class Line(val kind: String, val label: String, val value: String?, val flags: List<String>, val depth: Int, val node: AccessibilityNodeInfo, val box: Rect, val hint: String?)
+    private class Line(val kind: String, val label: String, val value: String?, val flags: List<String>, val depth: Int, val node: AccessibilityNodeInfo, val box: Rect, val hint: String?, val full: String = "")
 
     @Volatile private var last: Pair<Long, Shot>? = null
     /** The last screen read, if nothing has changed since: the same screen is not walked twice. */
@@ -168,7 +186,7 @@ class Eyes(private val svc: AgentService, private val apps: Apps) {
         }
         val name = apps.name(pkg)
         val title = main?.first?.title?.toString()?.takeIf { it.isNotBlank() && it != name && it.length < 60 } ?: heading.orEmpty()
-        return Shot(v, name, pkg, title, sb.toString().trimEnd(), "$pkg:${h.toString().hashCode()}", els, keyboardOpen, loading, null, boxes, guarded)
+        return Shot(v, name, pkg, title, sb.toString().trimEnd(), "$pkg:${h.toString().hashCode()}", els, keyboardOpen, loading, null, boxes, guarded, lines.map { it.full }.filter { it.isNotBlank() })
     }
 
     fun sig(n: AccessibilityNodeInfo) = "${n.className}|${n.viewIdResourceName}|${if (n.isEditable) "" else n.text}|${n.contentDescription}"
@@ -211,7 +229,7 @@ class Eyes(private val svc: AgentService, private val apps: Apps) {
             if (n.isEditable) {
                 val value = if (n.isShowingHintText) "" else n.text?.toString().orEmpty()
                 val name = (n.hintText ?: n.contentDescription ?: n.labeledBy?.text)?.toString().orEmpty().flat()
-                lines += Line("input", name, if (n.isPassword) "•".repeat(minOf(value.length, 8)) else value.flat().take(300), flags(n), depth, n, box, short(n))
+                lines += Line("input", name, if (n.secret) "•".repeat(minOf(value.length, 8)) else value.flat().let { if (it.length > 300) it.take(300) + "…" else it }, flags(n), depth, n, box, short(n), if (n.secret) "" else value)
                 return
             }
             if (canScroll(n)) {
@@ -259,7 +277,7 @@ class Eyes(private val svc: AgentService, private val apps: Apps) {
     }
 
     private fun words(n: AccessibilityNodeInfo): String {
-        if (n.isPassword) return ""
+        if (n.secret) return ""
         val t = n.text?.takeIf { it.isNotBlank() && !TILE.matches(it) }
         val struck = t is Spanned && t.getSpans(0, t.length, StrikethroughSpan::class.java).isNotEmpty()
         val s = (t ?: n.contentDescription?.takeUnless { CODE.matches(it) } ?: "").toString().flat()
@@ -282,7 +300,7 @@ class Eyes(private val svc: AgentService, private val apps: Apps) {
         if (n.isSelected && n.parent?.isSelected != true) add("selected")
         if (!n.isEnabled) add("disabled")
         if (n.isEditable && n.isFocused) add("focused")
-        n.stateDescription?.toString()?.flat()?.takeIf { it.isNotEmpty() && it.length < 40 && !n.isCheckable }?.let(::add)
+        n.stateDescription?.toString()?.flat()?.takeIf { it.isNotEmpty() && it.length < 40 && !n.isCheckable }?.let { add("state: $it") }
     }
 
     /** The name from the markup helps to understand a button with no caption. */
@@ -370,7 +388,7 @@ class Eyes(private val svc: AgentService, private val apps: Apps) {
                 val hw = Bitmap.wrapHardwareBuffer(r.hardwareBuffer, r.colorSpace)
                 val b = hw?.copy(Bitmap.Config.ARGB_8888, false)
                 r.hardwareBuffer.close()
-                if (c.isActive) c.resume(if (b != null) Result.success(b) else Result.failure(Denied(-1)))
+                if (c.isActive) c.resume(if (b != null) Result.success(b) else Result.failure(Denied(-1))) else b?.recycle()
             }
             override fun onFailure(code: Int) { if (c.isActive) c.resume(Result.failure(Denied(code))) }
         }
@@ -433,7 +451,7 @@ class Eyes(private val svc: AgentService, private val apps: Apps) {
         val r = Rect(box)
         val padX = maxOf(40, (b.width / 2 - r.width()) / 2); val padY = maxOf(40, (b.height / 4 - r.height()) / 2)
         r.inset(-padX, -padY)
-        if (!r.intersect(0, 0, b.width, b.height)) return null
+        if (!r.intersect(0, 0, b.width, b.height)) { b.recycle(); return null }
         return encode(b, 900, 80, r).also { b.recycle() }
     }
 }

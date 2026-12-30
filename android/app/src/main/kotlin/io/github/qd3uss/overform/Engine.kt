@@ -35,7 +35,7 @@ sealed interface Face {
      */
     data class Together(val title: String, val goal: String, val low: Boolean, val ask: Hand? = null, val hushed: Boolean = false, val until: Long = 0, val span: Long = 0, val note: String = "", val typing: Boolean = false, val closed: Boolean = false) : Face
     data class Question(val id: String, val text: String, val options: List<String>) : Face
-    data class Confirm(val id: String, val text: String, val app: String, val what: String, val body: String, val nameless: Boolean = false) : Face
+    data class Confirm(val id: String, val text: String, val app: String, val what: String, val body: String, /** The button has no caption. What the markup calls it, or an empty string. */ val nameless: String? = null) : Face
     data class Hand(val id: String, val text: String) : Face
     data class Over(val id: String, val request: String, val outcome: Outcome) : Face
 }
@@ -98,7 +98,11 @@ class Engine(private val ctx: App) {
             is Face.Pause, is Face.Question, is Face.Confirm, is Face.Hand -> { val f = face.value; face.value = Face.None; delay(30); face.value = f }
             else -> { face.value = Face.Compose; link.open() }
         }
-        if (face.value is Face.Compose) under = runCatching { s.eyes.read() }.getOrNull()
+        if (face.value is Face.Compose) {
+            under = null
+            // A screen its app hides from screenshots is not for the plan either.
+            under = runCatching { val u = s.eyes.read(); val (b, secure) = s.eyes.picture(u); b?.recycle(); if (secure && u.pkg !in ctx.apps.allowed) u.veiled() else u }.getOrNull()
+        }
     }
 
     /** What the server remembers about the person. null: it has not answered yet. */
@@ -112,14 +116,14 @@ class Engine(private val ctx: App) {
 
     fun dismiss() = scope.launch {
         if (busy) return@launch
-        face.value = Face.None
+        face.value = Face.None; under = null
         link.release()
     }
 
     fun draft(text: String) = scope.launch { plan(text) }
     private fun plan(text: String) {
         // The plan needs what was under the card: "reply to him" makes no sense without the screen.
-        val u = under?.takeIf { it.blocked == null }
+        val u = under?.takeIf { it.blocked == null && !ctx.apps.isClosed(it.pkg) }
         link.send(msg("draft").put("text", text).apply { u?.let { put("screen", JSONObject().put("app", it.app).put("title", it.title).put("text", it.text.take(1500))) } })
     }
 
@@ -133,7 +137,7 @@ class Engine(private val ctx: App) {
         val s = svc ?: return@launch
         val since = SystemClock.uptimeMillis()
         val id = UUID.randomUUID().toString().take(12)
-        taskId = id; request = text.trim(); epoch = 0; lastN = 0; started = false
+        taskId = id; request = text.trim(); epoch = 0; lastN = 0; started = false; unheard = null
         prefs.edit().putString("task", id).putString("request", request).putInt("epoch", 0).apply()
         title = ctx.getString(R.string.thinking); goal = ""; at = 0; of = 0; spent = 0
         allow(request, afresh = true)
@@ -145,7 +149,7 @@ class Engine(private val ctx: App) {
         if (!online(id)) return@launch
         val m = msg("start").put("id", id).put("text", request).put("now", clock())
         // The plan starts right away, while we capture the screen: the card is already gone, and what was under it could have come to life.
-        plan(request)
+        plan(request); under = null
         s.settle.quiet(300, 80, since)
         observe(s)?.let { m.put("screen", it) }
         if (taskId == id && face.value is Face.Work) { opening = m; link.send(m.put("epoch", epoch)) }
@@ -168,13 +172,26 @@ class Engine(private val ctx: App) {
         if (svc == null) return@launch
         if (say != null) allow(say)
         epoch++; prefs.edit().putInt("epoch", epoch).apply()
+        if (started) say(say, did)
         resetWork(); toWork(); link.open()
         if (!online(id)) return@launch
         // The task has not really started yet: just start it over together with the correction.
         if (!started) { begin(listOfNotNull(request, say).joinToString(". ")); return@launch }
-        val sent = link.send(msg("resume").put("id", id).put("epoch", epoch).apply { say?.let { put("say", it) }; did?.let { put("did", JSONArray(it)) } })
-        // Told once. If it did not go out, the next "go on" will tell it.
-        if (sent) this@Engine.did.clear()
+        link.send((unheard ?: msg("resume").put("id", id)).put("epoch", epoch))
+    }
+
+    /** What the person said or did and the server has not confirmed yet. A dead connection takes messages silently, so it is repeated until the server answers in the current count. The name keeps it from being heard twice. */
+    private var unheard: JSONObject? = null
+    private fun say(say: String?, done: List<String>?) {
+        if (say == null && done == null) return
+        val old = unheard
+        val m = if (old != null) old else msg("resume").put("id", taskId)
+        // The previous words are still on their way: both go together.
+        val key = if (m.getString("t") == "more") "text" else "say"
+        say?.let { m.put(key, listOf(m.optString(key), it).filter { x -> x.isNotEmpty() }.joinToString(". ")) }
+        if (key == "say") done?.let { m.put("did", JSONArray(m.strings("did") + it)) }
+        unheard = m.put("mid", UUID.randomUUID().toString().take(8))
+        did.clear()
     }
 
     /** A closed app that the person named stays open until the end of the task, even if we are restarted. */
@@ -197,9 +214,10 @@ class Engine(private val ctx: App) {
         taskId = id; epoch++; started = true
         allow(text, afresh = true)
         prefs.edit().putString("task", id).putInt("epoch", epoch).apply()
+        val m = msg("more").put("id", id).put("text", text).put("mid", UUID.randomUUID().toString().take(8)); unheard = m
         spent = 0; resetWork(); toWork(); link.open()
         if (!online(id)) return@launch
-        link.send(msg("more").put("id", id).put("epoch", epoch).put("text", text))
+        link.send(m.put("epoch", epoch))
     }
 
     fun cancel() = scope.launch {
@@ -380,7 +398,7 @@ class Engine(private val ctx: App) {
         coop?.cancel()
         if (why == Why.SCREEN_OFF) { val h = (was as? Face.Together)?.ask; if (h != null) ctx.notes.asked(h.text) else ctx.notes.paused(title) }
         // The agent was already standing still and the server knows it: only the card has changed.
-        if (was is Face.Together) { if (why == Why.SERVICE) ctx.notes.lost(); return }
+        if (was is Face.Together) { if (why == Why.SERVICE) ctx.notes.lost(); link.release(); return }
         worker?.cancel()
         spent += SystemClock.elapsedRealtime() - since
         Buzz.stop(ctx)
@@ -391,6 +409,7 @@ class Engine(private val ctx: App) {
             epoch++; prefs.edit().putInt("epoch", epoch).apply()
             queue.clear(); results.clear()
             link.send(msg("pause").put("id", taskId).put("epoch", epoch))
+            link.release()
         }
     }
 
@@ -415,6 +434,7 @@ class Engine(private val ctx: App) {
         spent += SystemClock.elapsedRealtime() - since
         face.value = Face.Pause(why, title, goal, note)
         Buzz.stop(ctx)
+        link.release()
     }
 
     private fun halt() { svc?.hands?.go = false; dog?.cancel(); coop?.cancel(); worker?.cancel(); queue.clear(); results.clear(); svc?.guard?.drop() }
@@ -443,28 +463,35 @@ class Engine(private val ctx: App) {
                 heardAt = SystemClock.elapsedRealtime()
                 alter { it.copy(title = title, goal = goal, at = at, of = of) }
             }
-            "do", "go", "look" -> if (m.getInt("epoch") == epoch && face.value is Face.Work) { heardAt = SystemClock.elapsedRealtime(); queue.addLast(m); work() }
+            "do", "go", "look" -> if (m.getInt("epoch") == epoch && face.value is Face.Work) { unheard = null; heardAt = SystemClock.elapsedRealtime(); queue.addLast(m); work() }
             "enough" -> if (m.getInt("epoch") == epoch && m.getInt("n") == reading) svc?.hands?.enough = true
             "ask" -> ask(m)
-            "over" -> over(Outcome.of(m.getJSONObject("outcome")))
+            "over" -> { unheard = null; over(Outcome.of(m.getJSONObject("outcome"))) }
             "trouble" -> if (face.value is Face.Work) stopFor(Why.TROUBLE, m.getString("text"))
             // The server does not remember this task: let go of the screen, the request stays in the input field.
             "lost" -> { halt(); keep(request); closeTask(); face.value = Face.None; link.release() }
         }
     }
 
-    private fun ask(m: JSONObject) {
+    private suspend fun ask(m: JSONObject) {
         // Came after the stop: we will show it when the person continues.
         if (face.value !is Face.Work) return
         halt()
+        unheard = null
         spent += SystemClock.elapsedRealtime() - since
+        // While the person thinks, the connection may rest: the answer opens it again.
+        link.release()
         val id = m.getString("ask"); val text = m.getString("text")
         when (m.getString("kind")) {
             "question" -> face.value = Face.Question(id, text, m.strings("options"))
             "confirm" -> {
-                // Only a place on the picture was named: say what really lies there, or that it has no name.
-                val at = m.optJSONObject("at"); val what = m.optString("what").ifEmpty { at?.let { svc?.hands?.nameAt(it.getDouble("x"), it.getDouble("y")) }.orEmpty() }
-                face.value = Face.Confirm(id, text, m.optString("app"), what, m.optString("body"), nameless = at != null && what.isEmpty())
+                // The model says what it wants to press, the card shows what is really there: the caption and the whole text of the fields.
+                val act = m.optJSONObject("act")
+                val real = act?.let { a -> kotlinx.coroutines.withContext(Dispatchers.Default) { runCatching { svc?.hands?.promise(a) }.getOrNull() } }
+                val card = Face.Confirm(id, text, m.optString("app"), real?.label ?: m.optString("what"),
+                        if (act?.optString("op") == "type") m.optString("body") else real?.typed ?: m.optString("body"), nameless = if (real?.label?.isEmpty() == true) real.hint.orEmpty() else null)
+                // Stopped while we were looking.
+                if (face.getAndUpdate { if (it is Face.Work) card else it } !is Face.Work) return
             }
             // A request to do something by hand: a narrow ribbon rather than a card, which would cover exactly what has to be tapped.
             else -> { acts = 0; join(Face.Hand(id, text)) }
@@ -498,7 +525,8 @@ class Engine(private val ctx: App) {
         delay(250)
     }
 
-    private fun closeTask() { taskId = null; prefs.edit().remove("task").apply() }
+    /** The apps named for this task are closed again. */
+    private fun closeTask() { taskId = null; unheard = null; ctx.apps.allowed = emptySet(); prefs.edit().remove("task").remove("allowed").apply() }
 
     private fun reconnected() {
         val id = taskId ?: return
@@ -509,7 +537,7 @@ class Engine(private val ctx: App) {
         // The request may not have got through: repeat it with the same id, the server will not start a second task.
         val o = opening
         if (!started) { if (o != null) link.send(o.put("epoch", epoch)); return }
-        link.send(msg("resume").put("id", id).put("epoch", epoch))
+        link.send((unheard ?: msg("resume").put("id", id)).put("epoch", epoch))
     }
 
     private var heardAt = 0L
@@ -609,7 +637,7 @@ class Engine(private val ctx: App) {
         val t2 = SystemClock.uptimeMillis()
         s.hands.shot = shot
         val veiled = secure && shot.pkg !in ctx.apps.allowed
-        s.hands.hidden = if (veiled) shot.where else null
+        s.hands.cleared = if (veiled) null else shot.where
         val img = pic?.let { b -> s.eyes.encode(b, 440, 60).also { b.recycle() } }
         android.util.Log.i("overform", "screen ${shot.app}/${shot.title} els=${shot.els.size} chars=${shot.text.length} read=${t1 - t} pic=${t2 - t1} enc=${SystemClock.uptimeMillis() - t2} img=${img?.length}")
         return JSONObject().put("v", shot.v).put("app", shot.app).put("pkg", shot.pkg).put("title", shot.title).put("text", if (veiled) "" else shot.text).put("hash", shot.hash)

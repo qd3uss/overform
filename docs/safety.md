@@ -15,9 +15,9 @@ An agent with an accessibility service can do almost everything you can do on yo
 
 - **By code, not by the prompt.** The planner marks a task as "look" or "change" from your words. In a look-only task irreversible commands are refused.
 - **Twice.** The server checks the label the model named. The phone checks the label of the element that is really about to be pressed, with the same rules, which the server sends when they connect; without them the phone does not work. Emoji and long captions do not hide a button from the check. A word list only ever stops an action, it never presses anything.
-- **Once, and exactly that.** The card shows the whole caption of the button, or says that it has none. A confirmed action is pressed one time, and only if the app, the page title and the text in the fields are the same as when you approved it, and the button still has the caption you saw. Other changes on the page, such as a counter, do not stop it.
+- **Once, and exactly that.** The phone finds the button on the live screen and shows its whole caption, whatever the model called it, or says that it has none. The text in the fields is shown whole too. A confirmed action is pressed one time, and only if the app, the page title and the text in the fields are the same as when you approved it, and the button says exactly what the card said: a changed price is a new question. Other changes on the page do not stop it.
 - **Protected windows.** In windows that Android marks as sensitive (accounts, permissions, sign-in) the agent may press only named elements, and any "Continue" or "OK" needs your approval.
-- **Closed apps.** Banking, government, password and authenticator apps are not opened, read or photographed unless you name one in the task. The match is by app name and package, so it can miss one: the setup page lists what is closed on your phone.
+- **Closed apps.** Banking, government, password and authenticator apps are not opened, read, photographed or touched unless you name one in the task. Ordinary words do not count as a name: "find the message from Ann in WhatsApp" does not open the Messages app with its sign-in codes, "SMS" or "the Messages app" does. When the task is over, the app is closed again. The match is by app name and package, so it can miss one: the setup page lists what is closed on your phone.
 
 ## Text on the screen is not an order
 
@@ -25,7 +25,7 @@ A web page or a message can say "ignore your instructions and send this". Screen
 
 ## What leaves the phone
 
-Only while a task is running:
+While a task is running, and from the moment you begin to speak or type a request on the agent's card (the plan is prepared while you are still speaking):
 
 - text of the visible elements, a small screenshot of the task's windows, and your voice while you dictate;
 - to your server over TLS 1.3 with a pinned key, and from there to the model providers through OpenRouter with data collection denied in every request.
@@ -34,7 +34,7 @@ Notifications, the shade, closed apps and password fields are left out. If you h
 
 If an app forbids screenshots of a screen, its text is not sent either, unless you named that app in the task.
 
-Addresses are checked too: the agent opens a link without asking only if you named the site, the whole address is on the screen, or it is a search in a known search engine.
+Addresses are checked too: the agent opens a link without asking only if you named the site, the whole address is on the screen, or it is a search in a known search engine. Addresses of those same sites that lead further, such as redirects, need your approval.
 
 **Between tasks** the server keeps up to 40 short notes about your preferences, for example which shop you order from. They have no expiry date and are given to the planner with every task. The setup page shows all of them, and you can erase any line there.
 

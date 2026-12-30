@@ -36,7 +36,7 @@ class Link(private val ctx: Context) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1))
     var url = BuildConfig.SERVER_URL
-    private var ws: WebSocket? = null
+    @Volatile private var ws: WebSocket? = null
     private var wanted = false
     private var tries = 0
     private var retry: Job? = null
@@ -80,6 +80,7 @@ class Link(private val ctx: Context) {
     private fun reopen() { retry?.cancel(); ws?.cancel(); ws = null; online.value = false; tries = 0; connect() }
 
     private fun connect() {
+        if (url.isBlank()) { android.util.Log.e("overform", "built without a server address: run tools/setup, then build again"); return }
         val sock = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(w: WebSocket, r: Response) {
                 val app = App.get(ctx)
@@ -89,6 +90,8 @@ class Link(private val ctx: Context) {
                     .put("apps", apps).put("tz", TimeZone.getDefault().id).put("now", clock()).put("lang", java.util.Locale.getDefault().language).apply { app.engine.taskId?.let { put("task", it) } }.toString())
             }
             override fun onMessage(w: WebSocket, text: String) {
+                // The last words of a connection already replaced: its "ready" is not about the new one.
+                if (w !== ws) return
                 val m = JSONObject(text)
                 if (m.optString("t") == "ready") {
                     // Without the list of irreversible buttons the agent must not work: stay offline.

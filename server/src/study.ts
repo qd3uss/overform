@@ -40,7 +40,7 @@ export class Study {
   private told = false;
   /** Pages that could not be photographed. */
   blind = 0;
-  private o: { /** A second look at what was marked: which of these entries really fit. */ verify?: (entries: string[]) => Promise<number[]>; task?: string; query: string; up: boolean; first: boolean; enough: () => void; spend: (u: Usage) => void; look?: Look };
+  private o: { /** A second look at what was marked: which of these entries really fit. */ verify?: (entries: string[], signal: AbortSignal) => Promise<number[]>; task?: string; query: string; up: boolean; first: boolean; enough: () => void; spend: (u: Usage) => void; look?: Look };
 
   constructor(o: Study["o"]) { this.o = o; }
 
@@ -67,7 +67,7 @@ export class Study {
       this.o.spend(usage);
       if (!value.found.length || !this.o.verify) return value;
       // A sharp-eyed model sees the wanted thing even where it is not. Stopping the reading by mistake is worse than half a second of checking.
-      const real = await this.o.verify(value.found.map((i) => value.entries[i - 1]!)).catch(() => undefined);
+      const real = await this.o.verify(value.found.map((i) => value.entries[i - 1]!), this.ctl.signal).catch(() => undefined);
       return real ? { ...value, found: value.found.filter((_, k) => real.includes(k + 1)) } : value;
     });
     this.packs.push(p);
@@ -92,7 +92,8 @@ export class Study {
     for (let k = 0; k < this.packs.length; k++) {
       const s = this.settled[k];
       if (!s) return;
-      if (this.o.first && s.found.length) { this.told = true; this.o.enough(); return; }
+      // What stands after the end of the list may be an ad: not a reason to stop.
+      if (this.o.first && (s.over === undefined ? s : until(s)).found.length) { this.told = true; this.o.enough(); return; }
       if (this.ended(this.settled, k)) { this.told = this.over = true; this.o.enough(); return; }
     }
   }

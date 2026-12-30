@@ -5,7 +5,7 @@ import type { Dataset, Ledger } from "./ledger.ts";
 import type { Waiting } from "./task.ts";
 import type { Outcome } from "./protocol.ts";
 
-export interface Saved { led: Ledger; n: number; steps: number; cost: number; outcome?: Outcome; waiting?: Waiting; options?: string[]; lang?: string }
+export interface Saved { led: Ledger; n: number; steps: number; cost: number; outcome?: Outcome; waiting?: Waiting; options?: string[]; lang?: string; wrapUp?: boolean }
 
 export class Store {
   readonly dir: string;
@@ -28,7 +28,7 @@ export class Store {
       if (!l) continue;
       try { const e = JSON.parse(l); if (!e.led) continue;
         for (const d of e.data ?? []) lists[d.n - 1] = d;
-        out = { led: e.led, n: e.n ?? 0, steps: e.steps ?? 0, cost: e.cost ?? 0, ...(e.outcome ? { outcome: e.outcome } : {}), ...(e.waiting ? { waiting: e.waiting, options: e.options } : {}), ...(typeof e.lang === "string" ? { lang: e.lang } : {}) }; } catch { /* the last line was cut off */ }
+        out = { led: e.led, n: e.n ?? 0, steps: e.steps ?? 0, cost: e.cost ?? 0, ...(e.outcome ? { outcome: e.outcome } : {}), ...(e.waiting ? { waiting: e.waiting, options: e.options } : {}), ...(typeof e.lang === "string" ? { lang: e.lang } : {}), ...(e.wrapUp ? { wrapUp: true } : {}) }; } catch { /* the last line was cut off */ }
     }
     if (out) out.led.data = lists;
     return out;

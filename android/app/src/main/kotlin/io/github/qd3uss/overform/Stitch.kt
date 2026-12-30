@@ -76,7 +76,7 @@ class Tape(private val down: Boolean = true) {
             val kin = Array(page.size) { j -> BooleanArray(last.size) { i -> like[j][i] || same.kin(last[i].text, page[j].text) } }
             // A sticky header moves with the screen, not with the list: it comes first and stays in the same place.
             val stuck = page.indices.takeWhile { j -> j < last.size && last[j].text == page[j].text && abs(last[j].top - page[j].top) <= 2 && abs(last[j].bottom - page[j].bottom) <= 2 }.size
-            val by = shift(page, like, kin, same, 0)?.let { a -> if (stuck in 1 until page.size) listOfNotNull(a, shift(page, like, kin, same, stuck)).maxBy { it.second } else a }
+            val by = listOfNotNull(shift(page, like, kin, same, 0), if (stuck in 1 until page.size) shift(page, like, kin, same, stuck) else null).maxByOrNull { it.second }
             val head = if (by != null && by.first > near) stuck else 0
             at = if (by != null) lay(page, like, kin, by.first, head) else follow(page, like, same, stuck.takeIf { it < page.size } ?: 0)
         }

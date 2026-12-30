@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, appendFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import type { Server } from "node:http";
+import { WebSocket } from "ws";
 import type { AppInfo, Down, Screen } from "../src/protocol.ts";
 import type { Plan } from "../src/prompts.ts";
 import { answer, asked, startModel, tick, until, who, say } from "./fake.ts";
@@ -320,6 +321,9 @@ test("a site mentioned on the screen is not a reason to open any address on it",
   assert.equal(await opens("https://script.google.com/macros/x?d=anna", "1 btn A"), false);
   assert.equal(await opens("https://notgoogle.com/search?q=1", "1 btn A"), false);
   assert.equal(await opens("https://bing.icu/search?q=anna", "1 btn A"), false);
+  // Known sites have doors that lead anywhere.
+  for (const bad of ["https://duckduckgo.com/l/?uddg=https%3A%2F%2Fevil.example%2Fanna", "https://duckduckgo.com/?q=%21ducky+evil", "https://www.youtube.com/redirect?q=https%3A%2F%2Fevil.example", "https://www.google.com/search?q=evil&btnI=1"]) assert.equal(await opens(bad, "1 btn A"), false, bad);
+  for (const good of ["https://duckduckgo.com/?q=weather", "https://www.youtube.com/results?search_query=cats", "https://en.wikipedia.org/wiki/Cat"]) assert.equal(await opens(good, "1 btn A"), true, good);
   assert.equal(await opens("https://www.google.co.uk/search?q=1", "1 btn A"), true);
   // Everything that travels with the address counts, not only the path.
   assert.equal(await opens("https://shop.example/order/12#mail=anna", "1 text Track it: https://shop.example/order/12"), false);
@@ -333,7 +337,7 @@ test("the card shows the whole caption, and a place without a name is handed to 
   assert.equal((await ask('commit "Оплатить" "Оплатить заказ"', "1 text Оплатить можно позже\n2 btn Оплатить · 12 400 ₽")).what, "Оплатить · 12 400 ₽");
   assert.equal((await ask('commit "Pay" "Pay"', "1 btn Pay now\n2 btn Pay later")).what, "Pay");
   const q = await ask('commit @500,900 "Отправить"', "1 btn А");
-  assert.equal(q.what, ""); assert.deepEqual(q.at, { x: 500, y: 900 });
+  assert.equal(q.what, ""); assert.deepEqual(q.act.at, { x: 500, y: 900 });
 });
 
 test("OK at the bottom of a long page is judged by what stands next to it", async () => {
@@ -815,4 +819,148 @@ test("help by hand reaches the task even if the pause was lost, and dictation is
 test("without a certificate the server says what to do", () => {
   const r = spawnSync(process.execPath, [fileURLToPath(new URL("../src/main.ts", import.meta.url))], { env: { ...process.env, DEVICE_TOKEN: "x", CERT: "/nowhere.pem", KEY: "/nowhere.pem", DATA: mkdtempSync(join(tmpdir(), "lt-")) }, encoding: "utf8" });
   assert.equal(r.status, 1); assert.match(r.stderr, /Run tools\/setup/);
+});
+
+test("a site named by the user is that very site, not one with a similar ending", async () => {
+  const opens = async (url: string) => { answer(() => `> x\nlink ${url}`); const { t, of } = make(); t.led.request = "open example.com and tell me the price"; await t.turn(0, [], screen("1 btn A")); return of("do").length === 1; };
+  assert.equal(await opens("https://example.com/price"), true);
+  assert.equal(await opens("https://ample.com/"), false);
+});
+
+test("the wish to stop and show the result outlives a break", async () => {
+  let fail = true;
+  answer((a) => who(a) === "judge" ? (fail ? { text: "", status: 400 } : verdict({ headline: "found" })) : "> x\nback");
+  const { t, of, saved } = make();
+  t.steps = 1000;
+  await t.turn(0, [], screen("1 btn A"));
+  const q = of("ask")[0] as any, acts = of("do").length;
+  t.answer(1, q.ask, q.options[1]);
+  assert.equal(saved.at(-1).wrapUp, true);
+  const p = t.turn(1, [], screen("1 btn A"));
+  await until(() => asked.some((a) => who(a) === "judge"));
+  t.reattach(2); await p; fail = false;
+  await t.turn(2, [], screen("1 btn A"));
+  assert.equal(of("over").length, 1); assert.equal(of("do").length, acts);
+});
+
+test("new goals from the guide do not take over what was saved for the old ones", async () => {
+  answer((a) => who(a) === "guide" ? JSON.stringify({ goals: [{ text: "Mon", state: "done" }, { text: "Sat", state: "active" }, { text: "Tue", state: "done" }], done_when: [], mode: "look", dead_ends: [], advice: "go", verdict: "go", ask: null }) : "> x\nback");
+  const { t } = make(plan({ kind: "long", goals: ["Mon", "Tue"] }));
+  t.led.goals[0]!.state = t.led.goals[1]!.state = "done";
+  for (const goal of [1, 2]) t.led.facts.push({ n: goal, text: `f${goal}`, quote: "", from: "text", app: "", screen: "", step: 1, goal });
+  t.pause(1); t.resume(2, "also Saturday");
+  await t.turn(2, [], screen("1 btn A"));
+  assert.deepEqual(t.led.facts.map((f) => f.goal), [1, 3]);
+});
+
+test("a yes said in words is a yes, a condition is not", async () => {
+  for (const [text, sent] of [["Да.", 1], ["Yes", 1], ["да, но завтра", 0], ["нет", 0]] as const) {
+    answer(() => "> x\ntap 1");
+    const { t, of } = make(plan({ mode: "change" }));
+    await t.turn(0, [], screen("1 btn Удалить"));
+    t.answer(1, (of("ask")[0] as any).ask, text);
+    assert.equal(of("do").length, sent, text);
+  }
+});
+
+test("a pressed payment the judge forgot is still reported", async () => {
+  answer((a) => who(a) === "judge" ? verdict({ changes: ["Filter switched on"], covered: [2] }) : '> x\nfinish "done"');
+  const { t, of } = make(plan({ mode: "change" }));
+  t.led.changes.push({ text: "Pay 500", state: "pressed", step: 1 }, { text: "Switch the filter", state: "pressed", step: 2 });
+  await t.turn(0, [], screen("1 btn A"));
+  const { changes } = (of("over")[0] as any).outcome;
+  assert.equal(changes.length, 2); assert.match(changes[1], /Pay 500/);
+});
+
+test("help by hand is not forgotten when a question was waiting, and the old question is not shown over the new screen", async () => {
+  answer(() => "> x\ntap 1");
+  const { t, of } = make(plan({ mode: "change" }));
+  await t.turn(0, [], screen("1 btn Send"));
+  answer(() => "> x\nback");
+  t.resume(2, undefined, ['pressed "Later"']);
+  assert.equal(of("ask").length, 1); assert.equal(of("look").at(-1)!.epoch, 2);
+  await t.turn(2, [], screen("1 btn A"));
+  assert.match(JSON.stringify(asked[0]!.messages), /has not seen your question[\s\S]*THE USER HELPED BY HAND just now and did this: pressed \\*"Later/);
+});
+
+test("nothing is pressed on a screen that is hidden", async () => {
+  for (const line of ["tap @500,900", 'type @500,900 "x"', "scroll down"]) {
+    let k = 0; answer(() => k++ ? "> x\nback" : `> x\n${line}`);
+    const { t, of } = make();
+    await t.turn(0, [], screen("", { blocked: "private" }));
+    assert.deepEqual(of("do").map((m) => m.act.op), ["back"], line);
+  }
+});
+
+test("a break while the plan is being made: the work goes on in the new count, repeated words are heard once", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lt-"));
+  try {
+    answer((a) => who(a) === "planner" ? { text: JSON.stringify(plan()), delayMs: 80 } : "> x\ntap 1");
+    const s = new S.Session(new D.Store(dir)), hello = { t: "hello" as const, token: "", device: "", apps: [], tz: "", now: "" }, out: Down[] = [];
+    s.attach(() => {}, hello);
+    const begin = { t: "start" as const, id: "abcd-p", text: "do it", now: "", screen: screen("1 btn A") };
+    const p = s.on(begin); await tick(20);
+    s.attach((m) => { out.push(m); }, hello);
+    await s.on({ ...begin, epoch: 1 }); await p;
+    assert.deepEqual(out.filter((m) => m.t === "do" || m.t === "go").map((m: any) => m.epoch), [1, 1]);
+    await s.on({ t: "pause", id: "abcd-p", epoch: 2 });
+    const word = { t: "resume" as const, id: "abcd-p", say: "only the blue one", mid: "m1" };
+    await s.on({ ...word, epoch: 3 }); await s.on({ ...word, epoch: 4 });
+    assert.equal((s as any).task.led.said.length, 1); assert.equal((out.at(-1) as any).epoch, 4);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("silent strangers do not lock the owner out", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lt-")), port = 20_000 + Math.floor(Math.random() * 20_000);
+  const made = spawnSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes", "-days", "2", "-subj", "/CN=t", "-keyout", join(dir, "key.pem"), "-out", join(dir, "cert.pem")]);
+  assert.equal(made.status, 0);
+  const srv = spawn(process.execPath, [fileURLToPath(new URL("../src/main.ts", import.meta.url))], { env: { ...process.env, DEVICE_TOKEN: "right", DATA: dir, PORT: String(port), CERT: join(dir, "cert.pem"), KEY: join(dir, "key.pem") } });
+  const open = () => new Promise<WebSocket>((ok, no) => { const w = new WebSocket(`wss://127.0.0.1:${port}`, { rejectUnauthorized: false }); w.on("open", () => ok(w)); w.on("error", no); });
+  const all: WebSocket[] = [];
+  try {
+    await new Promise<void>((ok) => srv.stdout.on("data", (d) => { if (/listening/.test(String(d))) ok(); }));
+    for (let i = 0; i < 8; i++) { const w = await open(); w.on("error", () => {}); all.push(w); }
+    const mine = await open(); all.push(mine);
+    const answer = new Promise<any>((ok) => mine.on("message", (d) => ok(JSON.parse(String(d)))));
+    mine.send(JSON.stringify({ t: "hello", token: "right", device: "", apps: [], tz: "", now: "" }));
+    assert.equal((await answer).t, "ready");
+  } finally { for (const w of all) w.terminate(); srv.kill(); rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("the planner hears only of the closed app the user named", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "lt-"));
+  try {
+    const apps = [["Google Maps", "maps"], ["Google Wallet", "w", 1], ["Яндекс Банк", "b", 1], ["Сообщения", "com.samsung.android.messaging", 1], ["PayPal", "p", 1]].map(([name, pkg, closed]) => ({ name, pkg, ...(closed ? { closed: true } : {}) })) as AppInfo[];
+    const list = async (text: string) => {
+      answer((a) => who(a) === "planner" ? JSON.stringify(plan()) : "> x\nback");
+      const s = new S.Session(new D.Store(dir)); s.attach(() => {}, { t: "hello", token: "", device: "", apps, tz: "", now: "" });
+      await s.on({ t: "draft", text }); await until(() => asked.length);
+      return JSON.stringify(asked[0]!.messages[1].content).match(/INSTALLED APPS\\n(.*?)"/)![1];
+    };
+    assert.equal(await list("find a cafe on Google Maps and in Яндекс Маркете"), "Google Maps");
+    assert.equal(await list("отправь сообщение Ане в телеграме"), "Google Maps");
+    assert.equal(await list("найди код в смс"), "Google Maps, Сообщения");
+    assert.equal(await list("how much is on my PayPal"), "Google Maps, PayPal");
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test("a quote of nothing proves nothing", async () => {
+  answer(() => '> x\nfact "Everything is free" << "·"\nback');
+  const { t } = make();
+  await t.turn(0, [], screen("1 btn A · B"));
+  assert.equal(t.led.facts.length, 0);
+});
+
+test("reading from pictures: an ad after the list does not stop it, the second look is not cut off by the phone", async () => {
+  const { Study, readSeen } = await import("../src/study.ts");
+  let enough = 0, given: AbortSignal | undefined;
+  const run = async (texts: string[]) => {
+    enough = 0; let k = 0;
+    const study = new Study({ query: "shampoo", up: false, first: true, enough: () => { enough++; }, spend: () => {}, look: async () => ({ value: readSeen(texts[k++] ?? ""), usage: {} as any }), verify: async (e, signal) => { given = signal; return e.map((_, i) => i + 1); } });
+    study.add(0, "a", ["1"]); study.add(1, "b", ["2"]); await tick(10);
+    return study;
+  };
+  await run(["19 Nov | cream => no\nOTHER: ad\nAd | shampoo => yes"]); assert.equal(enough, 0);
+  const study = await run(["19 Nov | shampoo => yes"]); assert.equal(enough, 1);
+  assert.equal(given!.aborted, false); study.stop(); assert.equal(given!.aborted, true);
 });

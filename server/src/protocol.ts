@@ -77,11 +77,11 @@ export type Up =
   /** A page of the list as a picture while the list is still scrolling: its rows have no captions. */
   | { t: "page"; id: string; epoch: number; n: number; i: number; img: string; rows: string[] }
   | { t: "pause"; id: string; epoch: number }
-  /** did: the user helped by hand and did this. No field: they just stopped the agent. */
-  | { t: "resume"; id: string; epoch: number; say?: string; did?: string[] }
+  /** did: the user helped by hand and did this. No field: they just stopped the agent. mid: the name of the message, the phone repeats it after a break until it hears back. */
+  | { t: "resume"; id: string; epoch: number; say?: string; did?: string[]; mid?: string }
   | { t: "answer"; id: string; epoch: number; ask: string; text: string }
   | { t: "cancel"; id: string }
-  | { t: "more"; id: string; text: string; epoch: number }
+  | { t: "more"; id: string; text: string; epoch: number; mid?: string }
   | { t: "voice"; id: string; op: "start" | "end" | "cancel" };
 
 export interface Table { title: string; note?: string;
@@ -116,7 +116,8 @@ export type Down =
   /** What was needed is found: reading n can stop. */
   | { t: "enough"; id: string; epoch: number; n: number }
   | { t: "ask"; id: string; ask: string; kind: "question"; text: string; options: string[] }
-  | { t: "ask"; id: string; ask: string; kind: "confirm"; text: string; app: string; what: string; body: string; at?: { x: number; y: number } }
+  /** act: what is about to be done. The phone finds the target on the live screen and shows its real caption; what and body are only what the server knows. */
+  | { t: "ask"; id: string; ask: string; kind: "confirm"; text: string; app: string; what: string; body: string; act: Act }
   | { t: "ask"; id: string; ask: string; kind: "hand"; text: string }
   | { t: "over"; id: string; outcome: Outcome }
   | { t: "lost"; id: string }

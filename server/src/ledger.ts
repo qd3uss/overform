@@ -59,6 +59,21 @@ export function closeGoal(l: Ledger, i: number, state: "done" | "failed"): boole
   return true;
 }
 
+/** The guide rewrote the goals: what was saved for a goal goes with it. Returns the new number of an old goal. */
+export function moveGoals(l: Ledger, next: Goal[]): (n: number) => number | undefined {
+  const was = l.goals, find = (goals: Goal[], text: string) => goals.findIndex((g) => norm(g.text) === norm(text));
+  const to = was.map((g, i) => {
+    const k = find(next, g.text);
+    if (k >= 0) return k + 1;
+    // Reworded in its own place: it is still the same goal.
+    return was.length === next.length && find(was, next[i]!.text) < 0 ? i + 1 : undefined;
+  });
+  const go = (n: number) => to[n - 1];
+  for (const x of [...l.facts, ...l.data]) if (x.goal) { const n = go(x.goal); if (n) x.goal = n; else delete x.goal; }
+  l.goals = next;
+  return go;
+}
+
 const MARK: Record<GoalState, string> = { done: "[x]", active: "[>]", todo: "[ ]", failed: "[-]" };
 const STATE = { going: "about to do, result unknown", pressed: "approved and pressed ONCE; whether it worked is known only from the screen, never press it again", missed: "NOT pressed, the button was not there; if still needed, ask again with commit", unknown: "maybe pressed, the connection broke: check the screen, do not repeat", refused: "user refused" };
 
@@ -83,7 +98,7 @@ export function renderJournal(l: Ledger): string {
   if (l.facts.length) out.push(`FACTS\n${l.facts.map((f) => `F${f.n} ${f.text} << ${f.from === "picture" ? "read from picture" : JSON.stringify(f.quote)}${f.unsure?.length ? `, NOT SEEN on the screen: ${f.unsure.join(", ")}` : ""} (${f.app}${f.screen ? ", " + f.screen : ""})`).join("\n")}`);
   if (l.data.length) out.push(`LISTS ALREADY READ\n${l.data.map(describeData).join("\n")}`);
   if (l.deadEnds.length) out.push(`DID NOT WORK\n${l.deadEnds.map((s) => `- ${s}`).join("\n")}`);
-  if (l.changes.length) out.push(`IRREVERSIBLE ACTIONS\n${l.changes.map((c) => `- ${c.text}: ${STATE[c.state]}`).join("\n")}`);
+  if (l.changes.length) out.push(`IRREVERSIBLE ACTIONS\n${l.changes.map((c, i) => `A${i + 1} ${c.text}: ${STATE[c.state]}`).join("\n")}`);
   if (l.advice) out.push(`KEEP IN MIND ${l.advice}`);
   if (l.hint) out.push(`ADVICE FOR NOW ${l.hint.text}`);
   return out.join("\n\n");

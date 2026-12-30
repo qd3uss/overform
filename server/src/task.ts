@@ -1,7 +1,7 @@
 // One task from request to result. Reacts to the phone's messages and waits for nothing by itself.
 import { parseLine, show, type Line } from "./actions.ts";
 import { limits, models } from "./config.ts";
-import { activeGoal, closeGoal, flat, norm, openLedger, renderJournal, renderTask, type Dataset, type Ledger } from "./ledger.ts";
+import { activeGoal, closeGoal, flat, moveGoals, norm, openLedger, renderJournal, renderTask, type Dataset, type Ledger } from "./ledger.ts";
 import { layout, type Mappings } from "./layout.ts";
 import { Study } from "./study.ts";
 import { callJson, callWithFallback, type Msg, type Part, type Usage } from "./llm.ts";
@@ -101,12 +101,13 @@ export class Task {
     this.host.save({ e: "start", ...this.snap() });
   }
 
-  static restore(id: string, host: Host, apps: AppInfo[], saved: { led: Ledger; n: number; steps: number; cost: number; waiting?: Waiting; options?: string[]; lang?: string }): Task {
+  static restore(id: string, host: Host, apps: AppInfo[], saved: { led: Ledger; n: number; steps: number; cost: number; waiting?: Waiting; options?: string[]; lang?: string; wrapUp?: boolean }): Task {
     const t = new Task(id, host, apps, saved.lang);
     t.led = saved.led; t.n = saved.n + 1000; t.steps = saved.steps; t.cost = saved.cost;
     for (const c of t.led.changes) if (c.state === "going") c.state = "unknown";
     t.state = saved.waiting ? "waiting" : "paused";
     if (saved.waiting) { t.waiting = saved.waiting; t.options = saved.options ?? []; }
+    t.wrapUp = !!saved.wrapUp;
     t.compact(0);
     return t;
   }
@@ -139,10 +140,16 @@ export class Task {
     this.ctl?.abort(new Error("resume"));
     this.settleUnknown();
     this.epoch = epoch;
-    if (this.waiting && !say) { this.rest("waiting"); return this.sendAsk(); }
-    delete this.waiting;
     const what = (did ?? []).map((x) => clip(String(x), 80)).slice(0, 10).join(", ");
-    if (say) this.told(`The user stopped the agent and said: ${say}`, say);
+    if (this.waiting && !say && !what) { this.rest("waiting"); return this.sendAsk(); }
+    // The question came while the user was helping, and the screen it was about is gone: let the driver look afresh.
+    if (this.waiting && !say) this.addNote(`The user has not seen your question "${clip(this.waiting.text, 200)}". Ask it again only if it is still needed on the new screen.`);
+    delete this.waiting;
+    if (say) {
+      this.told(`The user stopped the agent and said: ${say}`, say);
+      // A new wish gets its own time: the haste and the demands belonged to the old one.
+      this.wrapUp = false; this.rejections = 0; this.demanded = []; this.reworkTill = 0; this.rescues = 0; this.summed = false;
+    }
     this.guideReason = say ? "the user corrected the task" : ""; this.byUser = !!say; delete this.read;
     this.run();
     // After help the job goes on from the same place: no need to rewrite the memory and lose the cache.
@@ -206,7 +213,7 @@ export class Task {
     } else if (w.kind === "hand") {
       this.addNote(`You asked the user: "${clip(w.text, 200)}". They have just done it by hand and gave the screen back${text ? `, saying: ${text}` : ""}. The screen below is AFTER that. Whatever is new on it is their doing, the very thing you asked for: use it, do not clear or undo it. If it looks like before, take it as done all the same and go on. Ask again only if the task clearly cannot go on.`);
       if (text) this.told(text);
-    } else if (text === "yes") {
+    } else if (text === "yes" || YES.test(text)) {
       this.led.changes.push({ text: w.text, state: "going", step: this.steps });
       this.checkpoint(); // The "about to" record must appear before the press.
       this.emit("at" in w.act && w.act.op !== "scroll" && w.act.op !== "read" && w.act.op !== "look" ? { ...w.act, sure: true } : w.act, w.label, { change: this.led.changes.length - 1 });
@@ -398,7 +405,8 @@ export class Task {
   private wrapUp = false;
 
   private async think(signal: AbortSignal): Promise<void> {
-    if (this.wrapUp) { this.wrapUp = false; await this.judge("The user asked to stop here and show what was found.", signal, true); return; }
+    // The wish holds until the result is there: a break or a silent model must not turn it into more work.
+    if (this.wrapUp) { await this.judge("The user asked to stop here and show what was found.", signal, true); this.wrapUp = false; return; }
     if (this.screen!.blocked === "locked") { this.ask({ kind: "hand", ask: this.key(), text: this.say.unlock }); return; }
     this.checkLimits();
     if (this.state !== "running") return;
@@ -406,7 +414,7 @@ export class Task {
       if (await this.guide(signal)) return;
     }
     // Rework after the check gets a limited allowance: beyond it, showing what was found is more honest than wandering.
-    if (this.reworkTill && this.steps >= this.reworkTill && this.steps - this.gainAt >= 4) { this.reworkTill = 0; await this.judge("What was missing could not be found quickly.", signal, true); return; }
+    if (this.reworkTill && this.steps >= this.reworkTill && this.steps - this.gainAt >= 4) { await this.judge("What was missing could not be found quickly.", signal, true); this.reworkTill = 0; return; }
     // The answer is already there: sum up instead of going further. If the judge disagrees, there is no more hurrying.
     if (this.sated) {
       const why = this.sated; delete this.sated; this.unsated = true;
@@ -505,6 +513,8 @@ export class Task {
       if (at && "id" in at && !el) { closed = true; notes.push(`There is no element ${at.id} on this screen`); this.badRow++; return; }
       // Named by a part of its caption: the user must be asked about the whole one.
       const label = l.act.op === "link" ? l.act.url : el?.label ?? (at && "text" in at ? caption(screen, at.text) ?? at.text : "");
+      // Nothing of this screen was shown: any press here would be blind.
+      if (!acts && screen.blocked && !screen.text && !["back", "home", "open", "wait", "link"].includes(l.act.op)) { closed = true; notes.push(`${l.act.op} was not run: this screen is hidden from you. Leave it with back or home, or use hand if the task needs it`); return; }
       if (l.act.op === "open") {
         const app = this.appByName(l.act.app);
         if (!app) { closed = true; notes.push(`App "${l.act.app}" is not installed. Similar: ${this.similar(l.act.app).join(", ") || this.led.apps.filter((a) => this.appByName(a)).join(", ") || "none"}`); return; }
@@ -562,9 +572,9 @@ export class Task {
     // "Open the order, goal done": it has not seen the order itself yet.
     if (blind && checked.at(-1) === blind) { checked.pop(); notes.push(`check ${blind} was ignored: it came after a command whose result you had not seen. Look at the screen now, save what the goal asks for with fact and then check it`); }
     const fresh = this.led.facts.slice(before);
-    if (fresh.length) this.enough();
     const last = checked.at(-1), bare = last && !fresh.some((f) => f.goal === last) ? last : 0;
     for (const f of fresh) if (!f.goal && (bare || goal)) f.goal = bare || goal;
+    if (fresh.length) this.enough();
     for (const n of checked) {
       const no = await this.gap(n, signal) ?? this.check(n, fresh.some((f) => f.goal === n));
       if (no) notes.push(no);
@@ -585,8 +595,9 @@ export class Task {
     const n = ++this.n, epoch = this.epoch;
     const study = act.op !== "read" ? undefined : new Study({
       task: this.led.request, query: more.query ?? this.led.request, up: act.dir === "up", first: !!act.first || !!this.led.one && !act.until && act.dir !== "up",
-      verify: async (entries) => {
-        const { value, usage } = await callJson<{ rows: number[] }>(models.picker, [{ role: "system", content: PICKER }, { role: "user", content: `Task: ${this.led.request}\n\nRows, each with several goods:\n${entries.map((e, i) => `${i + 1}. ${e}`).join("\n")}\n\nQuestion: in which rows is ${JSON.stringify(more.query ?? this.led.request)} really among the goods? A row written as doubtful ("shampoo/foam") does not count if the brand is known to be another kind of product.` }], PICK_SCHEMA, { maxTokens: 400, ...(this.ctl ? { signal: this.ctl.signal } : {}) });
+      // On its own signal: the phone's next message does not make this check unnecessary.
+      verify: async (entries, signal) => {
+        const { value, usage } = await callJson<{ rows: number[] }>(models.picker, [{ role: "system", content: PICKER }, { role: "user", content: `Task: ${this.led.request}\n\nRows, each with several goods:\n${entries.map((e, i) => `${i + 1}. ${e}`).join("\n")}\n\nQuestion: in which rows is ${JSON.stringify(more.query ?? this.led.request)} really among the goods? A row written as doubtful ("shampoo/foam") does not count if the brand is known to be another kind of product.` }], PICK_SCHEMA, { maxTokens: 400, signal });
         this.spend(usage, "picker");
         return value.rows;
       },
@@ -604,7 +615,7 @@ export class Task {
     let from: "text" | "list" | "picture" = "picture", source = screen;
     if (quote && !/^pic(ture)?$/i.test(quote.trim())) {
       const plain = (t: string) => flat(t).replace(/\s*·\s*/g, " "), q = plain(quote), parts = flat(quote).split(/\s*(?:·|\||\.\.\.|…)\s*/).filter((x) => x.length > 1);
-      const inText = (t: string) => t.includes(q) || (parts.length > 1 && parts.every((x) => t.includes(x)));
+      const inText = (t: string) => /[\p{L}\p{N}]/u.test(q) && t.includes(q) || (parts.length > 1 && parts.every((x) => t.includes(x)));
       if (inText(plain(screen.text))) from = "text";
       else if (this.led.data.some((d) => d.rows.some((r) => inText(plain(r))))) from = "list";
       // Seen on the previous screen, written down on this one: the words are real, no need to go back for them.
@@ -655,11 +666,12 @@ export class Task {
     const l = this.led, mine = ++this.asking, era = this.era;
     if (l.mode !== "look" || this.unsated || this.summed || !l.facts.length) return;
     const saved = [...l.facts.slice(-30).map((f) => `- ${f.text}${f.quote ? ` << ${JSON.stringify(clip(f.quote, 160))}` : ""} (${f.app})`), ...l.data.map((d) => `- the whole list "${d.screen || d.app}", ${d.rows.length} rows${d.goal ? `, for "${l.goals[d.goal - 1]?.text}"` : ""}`)].join("\n");
-    const rest = l.goals.filter((g) => g.state === "todo").map((g) => g.text).join("; ") || "nothing else is planned";
+    // The goal at hand counts too while nothing is saved for it.
+    const rest = l.goals.filter((g, i) => g.state === "todo" || g.state === "active" && ![...l.facts, ...l.data].some((x) => x.goal === i + 1)).map((g) => g.text).join("; ") || "nothing else is planned";
     callJson<{ why: string; enough: boolean }>(models.enough, [{ role: "system", content: ENOUGH }, { role: "user", content: `USER: ${[l.request, ...l.said].join("\n")}\nSAVED SO FAR\n${saved}\nNOT LOOKED AT YET: ${rest}` }], ENOUGH_SCHEMA, { maxTokens: 300, firstTokenMs: 6_000 }).then((r) => {
       this.spend(r.usage, "enough");
-      this.host.trace({ e: "enough", ...r.value });
       if (era !== this.era || this.outcome) return;
+      this.host.trace({ e: "enough", ...r.value });
       // Something else was saved while asking: the answer about the earlier state still holds if it is "yes".
       if (r.value.enough) this.sated = r.value.why; else if (mine === this.asking) delete this.sated;
     }).catch(() => {});
@@ -737,7 +749,7 @@ export class Task {
   private snap() {
     const data = this.led.data.filter((d) => this.kept.get(d.n) !== d.notes.length);
     for (const d of data) this.kept.set(d.n, d.notes.length);
-    return { id: this.id, lang: this.lang, led: { ...this.led, data: [] }, data, n: this.n, steps: this.steps, cost: this.cost, ...(this.waiting ? { waiting: this.waiting, options: this.options } : {}) };
+    return { id: this.id, lang: this.lang, led: { ...this.led, data: [] }, data, n: this.n, steps: this.steps, cost: this.cost, ...(this.waiting ? { waiting: this.waiting, options: this.options } : {}), ...(this.wrapUp ? { wrapUp: true } : {}) };
   }
   private checkpoint() { this.host.save({ e: "point", ...this.snap() }); }
 
@@ -806,7 +818,10 @@ export class Task {
     // What is reached does not vanish from the plan, and only the user changes the requirements.
     const lost = l.goals.filter((x) => x.state === "done" && !g.goals.some((y) => norm(y.text) === norm(x.text)));
     const kept = g.goals.filter((x) => x.state === "done").length;
-    if (g.goals.length) l.goals = kept < l.goals.filter((x) => x.state === "done").length ? [...lost, ...g.goals] : g.goals;
+    if (g.goals.length) {
+      const go = moveGoals(l, kept < l.goals.filter((x) => x.state === "done").length ? [...lost, ...g.goals] : g.goals);
+      for (const set of [this.gaps, this.doubted]) { const next = [...set].map(go); set.clear(); for (const n of next) if (n) set.add(n); }
+    }
     let one = false;
     for (const x of l.goals) if (x.state === "active") { if (one) x.state = "todo"; one = true; }
     if (byUser && g.done_when.length) l.doneWhen = g.done_when;
@@ -853,8 +868,9 @@ export class Task {
     }
     this.host.remember(this.mine(v.remember));
     // A press does not mean it worked: the judge writes the outcome from the screen, and what it kept silent about is said plainly.
-    const pressed = this.led.changes.filter((c) => c.state === "pressed" || c.state === "unknown");
-    const changes = [...v.changes, ...(v.changes.length ? [] : pressed.map((c) => this.say.pressed(c.text)))];
+    const told = (i: number) => v.covered ? v.covered.includes(i + 1) : v.changes.length > 0;
+    const pressed = this.led.changes.filter((c, i) => (c.state === "pressed" || c.state === "unknown") && !told(i));
+    const changes = [...v.changes, ...pressed.map((c) => this.say.pressed(c.text))];
     const tables = await this.tablesFor(v.tables, signal);
     // "Does not add up" and "done" never go together.
     this.finish({ status: !v.ok && v.status === "done" ? "partial" : v.status, headline: v.headline, details: v.details, tables, changes, proof: v.proof });
@@ -921,7 +937,7 @@ export class Task {
     const w = this.waiting!, id = this.id;
     if (w.kind === "question") this.host.send({ t: "ask", id, ask: w.ask, kind: "question", text: w.text, options: this.options });
     else if (w.kind === "hand") this.host.send({ t: "ask", id, ask: w.ask, kind: "hand", text: w.text });
-    else this.host.send({ t: "ask", id, ask: w.ask, kind: "confirm", text: w.text, app: w.app ?? "", what: w.label, body: w.body ?? "", ...("at" in w.act && w.act.at && "x" in w.act.at ? { at: w.act.at } : {}) });
+    else this.host.send({ t: "ask", id, ask: w.ask, kind: "confirm", text: w.text, app: w.app ?? "", what: w.label, body: w.body ?? "", act: w.act });
   }
 
   // ——— Small things ———
@@ -936,15 +952,19 @@ export class Task {
     // "https://bank.com@evil.com" leads to evil.com and carries whatever stands before the @.
     if (u.username || u.password) return false;
     const host = u.host.replace(/^www\./, "");
-    if (SEARCH_SITES.test(host)) return /^\/(?:search|maps)?(?:\/|$)/.test(u.pathname);
-    if (/^(?:ya\.ru|duckduckgo\.com|(?:m\.)?youtube\.com|(?:[a-z]{2,3}\.)?(?:m\.)?wikipedia\.org)$/.test(host)) return true;
+    // Only the search itself: the same sites also have addresses that send the visitor on to anywhere, and so do "!" and "I'm feeling lucky".
+    if (SEARCH_SITES.test(host)) return /^\/(?:search|maps)?(?:\/|$)/.test(u.pathname) && !u.searchParams.has("btnI");
+    if (host === "ya.ru") return /^\/(?:search\/?)?$/.test(u.pathname);
+    if (host === "duckduckgo.com") return u.pathname === "/" && !/[!\\]/.test(u.searchParams.get("q") ?? "");
+    if (/^(?:m\.)?youtube\.com$/.test(host)) return /^\/(?:results|watch)?$/.test(u.pathname);
+    if (/^(?:[a-z]{2,3}\.)?(?:m\.)?wikipedia\.org$/.test(host)) return /^\/(?:wiki\/.*|w\/index\.php)?$/.test(u.pathname);
     const has = (text: string, what: string) => text.toLowerCase().split(/[^\p{L}\p{N}.\/?&=%#:_~+-]+/u).some((w) => w.replace(/^https?:\/\//, "").replace(/^www\./, "").replace(/[\/.,:?]+$/, "") === what);
     const words = [this.led.request, ...(this.led.words ?? [])].join(" "), whole = (host + u.pathname + u.search + u.hash).toLowerCase().replace(/[\/?]+$/, "");
-    return has(words, host) || words.toLowerCase().includes(whole) || has(screen.text, whole);
+    return has(words, host) || has(words, whole) || has(screen.text, whole);
   }
 
   private key() { return `${this.id}-${this.steps}-${Date.now().toString(36)}`; }
-  private spend(u: Usage, role: string) { this.cost += u.cost; this.usage.push(u); this.host.trace({ e: "usage", role, ...u }); }
+  private spend(u: Usage, role: string) { this.cost += u.cost; this.usage.push(u); if (!this.outcome) this.host.trace({ e: "usage", role, ...u }); }
 
   /** Step counters are common to the whole task, so after "Go on" the limit moves, not the count. */
   private from = { steps: 0, ms: 0, cost: 0 };
@@ -979,6 +999,9 @@ export class Task {
 /** Search engines by their real addresses: "bing.icu" is somebody else. */
 const SEARCH_SITES = /^(?:bing\.com|yandex\.(?:ru|com|by|kz|uz|com\.tr)|google\.(?:com|ru|by|kz|am|ge|de|fr|es|it|pl|nl|pt|cz|at|ch|be|se|no|fi|dk|ie|gr|ro|ca|com\.(?:ua|tr|br|mx|ar|au|sg|hk|tw)|co\.(?:uk|in|jp|kr|il|nz|za|id|th|uz)))$/;
 
+/** The whole answer to the card is a plain yes, said or typed instead of pressed. Anything longer may be a condition and is not a yes. */
+const YES = /^\s*(?:да|ага|ок|окей|хорошо|давай|подтверждаю|yes|yep|yeah|ok|okay|sure|confirm|go ahead)\s*[.!]*\s*$/i;
+
 const image = (b64: string): Part => ({ type: "image_url", image_url: { url: `data:image/${b64.startsWith("/9j") ? "jpeg" : "webp"};base64,${b64}` } });
 
 /** What share of the quote's words stand together on the screen, within one card. */
@@ -994,7 +1017,7 @@ export function together(text: string, quote: string): number {
 export function screenLine(s: Screen, id: number): { type: string; label: string; spot?: string } | undefined {
   const m = s.text.match(new RegExp(`^\\s*${id} (\\S+) ?(.*)$`, "m"));
   const spot = m?.[2]!.match(/@\d+,\d+(?=\s*(?:\([^)]*\)\s*)*$)/)?.[0];
-  return m ? { ...(spot ? { spot } : {}), type: m[1]!, label: m[2]!.replace(/\s*\((?:selected|on|off|disabled|focused|hold)(?:, \w+)*\)\s*$/g, "").replace(/\s*@\d+,\d+$/, "").replace(/ = ".*"$/, "").trim() } : undefined;
+  return m ? { ...(spot ? { spot } : {}), type: m[1]!, label: m[2]!.replace(/\s*\((?:selected|on|off|disabled|focused|hold|state: [^)]*)(?:, (?:\w+|state: [^)]*))*\)\s*$/g, "").replace(/\s*@\d+,\d+$/, "").replace(/ = ".*"$/, "").trim() } : undefined;
 }
 
 /** The whole caption of the element named by its words, if there is exactly one. The phone looks for it in the same order. */

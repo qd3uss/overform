@@ -45,7 +45,10 @@ const bare = (part: string) => part.replace(/^[^\p{L}\p{N}]+/u, "").slice(0, 48)
 /** What "Yes" is about. A short screen is usually a dialog, so all of it counts; on a long one, only what stands next to the button. */
 export function near(text: string, label: string): string {
   if (text.length < 1600) return text;
-  const i = text.lastIndexOf(label.slice(0, 30));
+  // The whole word: "Да" is not in "Дата".
+  const low = text.toLowerCase(), what = label.slice(0, 30).toLowerCase(), whole = (at: number) => !/[\p{L}\p{N}]/u.test(low.charAt(at - 1)) && !/[\p{L}\p{N}]/u.test(low.charAt(at + what.length));
+  let i = low.lastIndexOf(what);
+  while (i > 0 && label.length <= 30 && !whole(i)) i = low.lastIndexOf(what, i - 1);
   return i < 0 ? text.slice(-600) : text.slice(Math.max(0, i - 500), i + 200);
 }
 

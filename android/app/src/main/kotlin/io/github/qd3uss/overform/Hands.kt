@@ -45,7 +45,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
     /** Another command follows right after this one: no need to study the screen for long, the next one will check its own target. */
     @Volatile var hurry = false
 
-    private class Miss(message: String, val absent: Boolean = false) : Exception(message)
+    private class Miss(message: String, val absent: Boolean = false, /** Nobody knows whether the press went out. */ val unsure: Boolean = false) : Exception(message)
     private var ended = 0L
     /** The command comes right after the previous one, the model has not seen the screen in between. */
     private var chained = false
@@ -62,14 +62,27 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
     /** What pressing this element threatens. null: nothing irreversible. */
     fun risk(el: El, s: Shot) = risk(el.label, el.hint, s)
 
-    /** The caption of what lies at this place of the screen the model saw. Empty: it has no name. */
-    fun nameAt(x: Double, y: Double): String {
-        val s = eyes.screen; val px = (x * s.width() / 1000).toInt(); val py = (y * s.height() / 1000).toInt()
-        return shot?.els?.filter { it.kind != "list" && it.box.contains(px, py) }?.minByOrNull { it.box.width() * it.box.height() }?.label.orEmpty()
+    /** What the card shows: the real caption of the target, its name in the markup and the whole text of the fields. */
+    class Shown(val label: String, val hint: String?, val typed: String)
+    /** What the person is agreeing to. Only this is pressed. */
+    @Volatile private var promised: Shown? = null
+    /** Find the target of an action that waits for consent. null: there is no such target, and nothing will be pressed. */
+    fun promise(act: JSONObject): Shown? {
+        promised = null; chained = false
+        val at = act.optJSONObject("at") ?: return null
+        val now = eyes.read()
+        if (now.blocked != null) return null
+        val aim = try { aim(at) } catch (_: Miss) { return null }
+        return named(aim, now)?.let { (label, hint) -> Shown(label, hint, now.typed.joinToString("\n")) }.also { promised = it }
     }
+    /** The caption of the target on this very capture and not the one it had when it was found. */
+    private fun named(aim: Aim, s: Shot): Pair<String, String?>? = if (aim.node == null) aim.label to aim.hint else s.els.firstOrNull { it.node == aim.node }?.let { it.label to it.hint }
 
-    /** The screen its app has hidden from screenshots: its text is not for the agent either, unless the person named the app. */
-    @Volatile var hidden: String? = null
+    /** Nothing is pressed, typed or scrolled where the agent may not look. */
+    private fun inside(s: Shot) { if (s.blocked != null || eyes.closed()) throw Miss("this app is closed to you, nothing was done here. Leave it with back or home, or use hand if the task needs it") }
+
+    /** The last screen that was looked at and is not hidden from screenshots by its app. The text of a hidden one is not for the agent either, unless the person named the app. */
+    @Volatile var cleared: String? = null
     private fun veiled(secure: Boolean) = secure && eyes.fresh().pkg !in apps.allowed
     private suspend fun veiled(): Boolean { val (b, secure) = eyes.picture(eyes.frame()); b?.recycle(); return veiled(secure) }
     private fun sealed(): Nothing = throw Miss("the app forbids screenshots of this screen, so it is hidden from you. Leave it, or use hand if the task needs it")
@@ -81,7 +94,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
         chained = SystemClock.uptimeMillis() - ended < 200
         val max = when (a.getString("op")) { "read" -> 100_000L; "scroll" -> 60_000L; "wait" -> 25_000L; else -> 20_000L }
         withTimeoutOrNull(max) { act(a) } ?: Did(false, "the phone did not answer in ${max / 1000} s, look at the screen again")
-    } catch (e: Miss) { Did(false, e.message!!, pressed = if (a.optBoolean("sure")) false else null) } finally { ended = SystemClock.uptimeMillis() }
+    } catch (e: Miss) { Did(false, e.message!!, pressed = if (a.optBoolean("sure") && !e.unsure) false else null) } finally { ended = SystemClock.uptimeMillis() }
 
     private suspend fun act(a: JSONObject): Did = when (a.getString("op")) {
             "open" -> open(a.getString("app"))
@@ -190,6 +203,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
 
     private suspend fun link(url: String): Did {
         val i = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (svc.packageManager.resolveActivity(i, 0)?.activityInfo?.packageName?.let(apps::isClosed) == true) return Did(false, "this address opens a private app, the agent may not go there. Use hand if the task needs it", pressed = false)
         gate()
         if (runCatching { svc.startActivity(i) }.isFailure) return Did(false, "nothing on the phone opens this address")
         delay(500)
@@ -216,11 +230,13 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
         val sure = a.optBoolean("sure")
         val seen = shot
         val at = a.getJSONObject("at")
+        inside(if (sure) eyes.read() else eyes.fresh())
         val aim = try { aim(at) } catch (e: Miss) { if (sure) throw e; if (reach(at)) aim(at) else seek(at) }
         val before = if (sure) eyes.read() else eyes.fresh()
         if (sure) { if (seen == null || seen.place != before.place) throw Miss("the screen or the text in the fields has changed since the user approved this, nothing was pressed; check it and ask again")
-            // The person agreed to the caption on the card, so exactly that one is pressed.
-            if (at.has("text") && !Rules.same(a.optString("label"), aim.label)) throw Miss("NOT PRESSED: the user approved \"${a.optString("label")}\", but the button here is \"${aim.label.take(80)}\". Use commit with its number or its whole label") }
+            // The person agreed to what the card said, so exactly that is pressed: the price in the caption could have changed since.
+            val now = named(if (aim.node == null) aim(at) else aim, before); val p = promised; promised = null
+            if (now == null || p == null || !Rules.same(p.label, p.hint, now.first, now.second)) throw Miss("NOT PRESSED: the user approved \"${(p?.label ?: a.optString("label")).take(80)}\", but now it says \"${now?.first.orEmpty().take(80)}\". Ask again with commit. If the caption keeps changing by itself, use hand") }
         else if (before.guarded && aim.node == null && aim.label.isEmpty() && aim.hint == null) throw Miss("NOT PRESSED: this window asks about accounts or permissions, and there is no named element at that point. Tap an element from the list, or use hand")
         else risk(aim.label, aim.hint, before)?.let { throw Miss("NOT PRESSED: \"${aim.label.ifEmpty { aim.hint }}\" looks irreversible ($it). If the task needs it, use commit with this element and a text for the user") }
         val action = if (long) AccessibilityNodeInfo.ACTION_LONG_CLICK else AccessibilityNodeInfo.ACTION_CLICK
@@ -257,6 +273,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
         val text = a.getString("text")
         val sure = a.optBoolean("sure"); val seen = shot
         val before = if (sure) eyes.read() else eyes.fresh()
+        inside(before)
         val at = a.getJSONObject("at")
         // "Tap search and type": after the tap a real field opened in place of the button, and the cursor is already in it.
         // Or the field was cleared with the cross and now has a hint instead of text: it is the same field.
@@ -273,8 +290,9 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
             if (n?.performAction(AccessibilityNodeInfo.ACTION_CLICK) != true) finger(aim.box.centerX().toFloat(), aim.box.centerY().toFloat(), 25)
             svc.settle.quiet(1500)
             n = focusedField() ?: eyes.read().els.filter { it.kind == "input" }.singleOrNull()?.node ?: return Did(false, "this is not a text field and no field opened after pressing it", true)
+            if (eyes.closed()) throw Miss("a closed app has opened, nothing was typed")
         }
-        if (n.isPassword) return Did(false, "this is a password field, use hand")
+        if (n.secret) return Did(false, "this is a password field, use hand")
         gate()
         if (!n.isFocused) {
             val t = SystemClock.uptimeMillis(); val id = n.viewIdResourceName
@@ -296,7 +314,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
             delay(120)
         }
         put(n!!)
-        if (!holds(focusedField() ?: n!!, text)) { delay(250); gate(); focusedField()?.takeIf { !it.isPassword }?.let { n = it; put(it) } }
+        if (!holds(focusedField() ?: n!!, text)) { delay(250); gate(); focusedField()?.takeIf { !it.secret }?.let { n = it; put(it) } }
         val real = (focusedField() ?: n!!).also { it.refresh() }
         val now = if (real.isShowingHintText) "" else real.text?.toString().orEmpty()
         val exact = holds(real, text)
@@ -446,6 +464,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
     private val paged = HashMap<String, Boolean>()
 
     private suspend fun scroll(a: JSONObject): Did {
+        inside(eyes.fresh())
         val until = a.optString("until").plain().ifEmpty { null }
         val asked = a.getString("dir"); val side = asked == "left" || asked == "right"
         val list = scrollable(a.optJSONObject("at"), if (until == null || side) listOf(asked) else listOf("up", "down"))
@@ -491,11 +510,10 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
         // Reading right after a press: the new list may not have loaded yet.
         val t0 = SystemClock.uptimeMillis()
         while (eyes.fresh().loading && SystemClock.uptimeMillis() - t0 < 5000) delay(200)
-        if (hidden != null && hidden == eyes.fresh().where) sealed()
-        // Right after a press nobody has looked yet whether this screen may be seen.
-        val unseen = chained
+        inside(eyes.fresh())
+        // After a press nobody has looked yet whether this screen may be seen.
+        if (eyes.fresh().where != cleared) { if (veiled()) sealed(); cleared = eyes.fresh().where }
         val list = scrollable(a.optJSONObject("at"), listOf("down", "up")) ?: run {
-            if (unseen && veiled()) sealed()
             val rows = eyes.fresh().els.filter { it.label.isNotEmpty() }.map { it.label }
             return Did(true, "nothing scrolls here, these are all visible lines", rows = rows, top = true, end = true)
         }
@@ -531,7 +549,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
             // Nameless products of the shop window below the list are not part of it.
             val poor = { r: Row -> !(r.tile && shelf.plain) && own(r.text.split(" · ").toSet()).let { p -> p.sumOf { it.length + 3 } < 70 && p.none { it.length >= 40 } } }
             val long = parts.map { p -> own(p).sumOf { it.length + 3 } }.sorted().let { it.getOrElse(it.size / 2) { 0 } }
-            if (pics == null && tape.size > 3 && long >= 60 && eyes.bare(list, page.rows, poor) == 0) { if (unseen && seen == 0 && veiled()) sealed(); pics = false; held.clear(); return }
+            if (pics == null && tape.size > 3 && long >= 60 && eyes.bare(list, page.rows, poor) == 0) { pics = false; held.clear(); return }
             var (b, secure) = eyes.picture(eyes.frame())
             if (veiled(secure)) sealed()
             if (secure) { pics = false; held.clear(); return }
@@ -700,6 +718,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
         svc.guard.passing {
             val g = GestureDescription.Builder().addStroke(GestureDescription.StrokeDescription(p, 0, ms)).build()
             gate()
+            if (eyes.closed()) throw Miss("a closed app is in front, nothing was done")
             var began = SystemClock.uptimeMillis()
             suspend fun play() = withTimeoutOrNull(ms + 2500) { suspendCancellableCoroutine<Boolean> { c ->
                 began = SystemClock.uptimeMillis()
@@ -716,7 +735,7 @@ class Hands(private val svc: AgentService, private val eyes: Eyes, private val a
             torn = false
             // A cancel in the first moments also happens by itself. The guard is back in place: if this is a finger, it will see it.
             delay(250); gate()
-            throw Miss("the system cancelled this gesture, probably nothing was pressed: look at the screen and repeat it if needed")
+            throw Miss("the system cancelled this gesture, probably nothing was pressed: look at the screen and repeat it if needed", unsure = true)
         }
     }
 

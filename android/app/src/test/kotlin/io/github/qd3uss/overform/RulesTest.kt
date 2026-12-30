@@ -18,6 +18,8 @@ class RulesTest {
     }
 
     @Test fun `a button without a caption is judged by its name in the markup`() { assertEquals("send", rules.press("", "btn_send", "")); assertNull(rules.press("", "resend_hint", "")) }
+    @Test fun `a caption without words is judged by the markup too`() { assertEquals("pay", rules.press("1 200 ₽", "btn_pay", "")); assertEquals("send", rules.press("→", "Отправить", "")); assertNull(rules.press("28", "day_28", "")) }
+    @Test fun `the button is found by its whole word`() = assertEquals("lose", press("Да", Rules.near("1 text Удалить аккаунт безвозвратно?\n2 btn Да\n${"строка о другом\n".repeat(150)}9 text Дата обновления", "Да")))
     @Test fun `any yes in a protected window is a permission`() = assertEquals("allow", rules.press("OK", null, "", guarded = true))
     @Test fun `enter in a chat sends, in a search it does not`() { assertTrue(rules.submit("Message")); assertFalse(rules.submit("Search messages")) }
 
@@ -28,9 +30,10 @@ class RulesTest {
     }
 
     @Test fun `only the approved button is pressed`() {
-        assertTrue(Rules.same("Оплатить · 100 ₽", "Оплатить · 100 ₽"))
-        assertTrue(Rules.same("Send it to every…", "Send it to everyone"))
-        assertFalse(Rules.same("Оплатить", "Оплатить · 12 400 ₽"))
-        assertTrue(Rules.same("Send", "")) // Named by the picture, the app gives no caption.
+        assertTrue(Rules.same("Оплатить · 100 ₽", null, "Оплатить · 100 ₽", null))
+        assertFalse(Rules.same("Order · 350 ₽", null, "Order · 690 ₽", null))
+        assertFalse(Rules.same("Save draft", null, "", "send"))
+        assertFalse(Rules.same("", "save", "", "send"))
+        assertTrue(Rules.same("", "send", "", "send"))
     }
 }

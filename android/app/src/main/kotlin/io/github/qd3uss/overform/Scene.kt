@@ -108,6 +108,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** Everything shown on top of other apps. */
 @Composable
@@ -322,7 +323,8 @@ private fun Cards(stage: Stage, engine: Engine, face: Face) {
                 "pill" -> Box(Modifier.padding(bottom = 90.dp).then(place)) { Pill(face) { folded = false } }
                 // The ribbon reports its place on the screen by itself.
                 is Face.Together -> {}
-                else -> androidx.compose.runtime.SideEffect { stage.region(android.graphics.Rect()) }
+                // On its way out it must not take the place of the card that replaces it.
+                else -> androidx.compose.runtime.SideEffect { if (shown is Face.None || shown is Face.Work) stage.region(android.graphics.Rect()) }
             }
         }
     }
@@ -364,7 +366,7 @@ private fun Composer(stage: Stage, engine: Engine) {
         sending = true
         scope.launch {
             val before = text.text
-            dict.finish()?.let { delay(30) }
+            dict.finish()?.let { said -> arrived(said) { text.text } }
             val t = text.text.ifBlank { before }.trim()
             if (t.isNotEmpty()) engine.begin(t) else sending = false
         }
@@ -401,6 +403,9 @@ private fun Composer(stage: Stage, engine: Engine) {
         }
     }
 }
+
+/** The final text reaches the field on the next frame, and frames can be late: wait for the words themselves. */
+private suspend fun arrived(said: String, field: () -> String) { withTimeoutOrNull(600) { while (!field().trim().endsWith(said.trim())) delay(15) } }
 
 /** Join the dictation with what has already been typed by hand. */
 @Composable
@@ -459,7 +464,7 @@ private fun Say(hint: String, stage: Stage, draft: Draft = remember { Draft() },
     LaunchedEffect(Unit) { when (start) { Start.VOICE -> dict.start(); Start.KEYS -> { delay(60); runCatching { focus.requestFocus() } } else -> {} } }
     LaunchedEffect(text.text, listening) { stage.draft = text.text.isNotBlank() || listening }
     DisposableEffect(Unit) { onDispose { dict.cancel(); stage.hold(false); stage.draft = false } }
-    draft.finish = { dict.finish()?.let { delay(30) } }
+    draft.finish = { dict.finish()?.let { said -> arrived(said) { text.text } } }
     fun send() { scope.launch { val t = draft.take().orEmpty(); if (t.isNotEmpty()) { fm.clearFocus(); stage.hold(false); onSend(t) } } }
 
     Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Ink.raised).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -554,8 +559,8 @@ private fun Confirm(f: Face.Confirm, stage: Stage, engine: Engine) {
             Spacer(Modifier.height(4.dp))
             Words(f.text, Type.title)
             // The button's caption did not fit on ours: show it in full, these are the app's own words.
-            if (f.what.length > 18 && f.what.any(Char::isLetter) && !f.what.startsWith("#")) { Spacer(Modifier.height(6.dp)); Words(stringResource(R.string.confirm_will_tap, f.what), Type.small, color = Ink.soft, lines = 2) }
-            else if (f.nameless) { Spacer(Modifier.height(6.dp)); Words(stringResource(R.string.confirm_no_name), Type.small, color = Ink.warn) }
+            if (f.what.length > 18 && f.what.any(Char::isLetter) && !f.what.startsWith("#")) { Spacer(Modifier.height(6.dp)); Words(stringResource(R.string.confirm_will_tap, f.what), Type.small, color = Ink.soft) }
+            else if (f.nameless != null) { Spacer(Modifier.height(6.dp)); Words(stringResource(R.string.confirm_no_name) + if (f.nameless.isEmpty()) "" else " (${f.nameless})", Type.small, color = Ink.warn) }
         }
         if (f.body.isNotBlank() && !f.text.contains(f.body.trim())) Box(Modifier.padding(top = 14.dp).fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Ink.raised).heightIn(max = 220.dp).verticalScroll(rememberScrollState()).padding(16.dp)) { Words(f.body) }
         Row(Modifier.fillMaxWidth().padding(top = 18.dp, bottom = 10.dp), Arrangement.spacedBy(10.dp)) {

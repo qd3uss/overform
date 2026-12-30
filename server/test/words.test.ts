@@ -4,7 +4,7 @@ import { test } from "node:test";
 import { parseLine, show, type Line } from "../src/actions.ts";
 import { closeGoal, norm, openLedger, renderTask } from "../src/ledger.ts";
 import type { Act } from "../src/protocol.ts";
-import { danger, rules } from "../src/safety.ts";
+import { danger, near, rules } from "../src/safety.ts";
 import { assemble, honest, regular } from "../src/layout.ts";
 import { join, same } from "../src/study.ts";
 import { excerpt, lineEnd, screenLine, tidy, together } from "../src/task.ts";
@@ -94,6 +94,22 @@ test("the phone is tested with these very rules and cases", () => {
   const file = new URL("../../android/app/src/test/resources/safety.json", import.meta.url), now = JSON.stringify({ rules, cases }, null, 1) + "\n";
   if (process.env.UPDATE) { mkdirSync(new URL(".", file), { recursive: true }); writeFileSync(file, now); }
   assert.equal(readFileSync(file, "utf8"), now, "run UPDATE=1 npm test");
+});
+
+test("a quoted address and a direction in Russian", () => {
+  assert.deepEqual(act('link "https://example.com/a"').act, { op: "link", url: "https://example.com/a" });
+  assert.equal((act("scroll вниз 7").act as any).dir, "down");
+});
+
+test("the state of a button is not a part of its caption", () => {
+  assert.equal(screenLine({ text: "12 btn Отправить (state: Доступно)" } as any, 12)!.label, "Отправить");
+  assert.equal(screenLine({ text: '5 input Сообщение = "привет" (focused, state: Правка)' } as any, 5)!.label, "Сообщение");
+  assert.equal(screenLine({ text: "7 btn Cart (2)" } as any, 7)!.label, "Cart (2)");
+});
+
+test("the button is found by its whole word", () => {
+  const text = `Удалить чат? \n${"x\n".repeat(200)}2 btn Да\n${"строка\n".repeat(400)}Дата`;
+  assert.match(near(text, "Да"), /2 btn Да\n/); assert.doesNotMatch(near(text, "Да"), /Дата/);
 });
 
 test("torn rows and ads in a list", () => {

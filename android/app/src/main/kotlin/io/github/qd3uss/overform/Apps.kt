@@ -66,16 +66,7 @@ class Apps(private val ctx: Context) {
 
     /** Allow only those closed apps whose name is actually spoken in the request. */
     fun named(request: String): Set<String> {
-        val said = request.plain().split(NOT_WORD).filter { it.length > 2 }
-        return all().filter { a -> a.closed && listOfNotNull(a.name, a.aka).any { named(it, said) || request.plain().contains(it.plain()) && it.length > 4 } }.map { it.pkg }.toSet()
-    }
-
-    /** "Yandex Market" does not open Yandex Bank: generic words of a name do not count, and all the telling ones must be spoken. */
-    private fun named(name: String, said: List<String>): Boolean {
-        val all = name.plain().split(NOT_WORD).filter { it.length > 2 }
-        // "T-Bank" and "Yandex Key" are left with one everyday word: it proves nothing, the whole name is needed.
-        val own = all.filter { it !in COMMON }
-        return own.any { it !in PLAIN } && own.all { w -> said.any { s -> s == w || s.length > 3 && w.length > 3 && (s.startsWith(w.dropLast(1)) && s.length - w.length < 4 || w.startsWith(s)) } }
+        return all().filter { a -> a.closed && listOfNotNull(a.name, a.aka).any { spoken(request, it, a.pkg) } }.map { it.pkg }.toSet()
     }
 
     fun launch(app: App): Boolean {
@@ -90,6 +81,24 @@ class Apps(private val ctx: Context) {
             return PRIVATE.any { p.contains(it) } || PRIVATE_NAMES.containsMatchIn(label.lowercase())
         }
 
+        /** Did the person name this closed app. Words of ordinary speech do not count: "find the message from Ann in WhatsApp" is not about the Messages app, where the sign-in codes are. */
+        fun spoken(request: String, name: String, pkg: String): Boolean {
+            val r = request.plain(); val n = name.plain(); val words = n.split(NOT_WORD).filter { it.length > 2 }
+            if (SMS_APPS.any { it in pkg } && SMS.containsMatchIn(r)) return true
+            val whole = "(?<![\\p{L}\\p{N}])${Regex.escape(n)}(?![\\p{L}\\p{N}])"
+            if (n in PLAIN || n in COMMON) return Regex("(?:приложени\\p{L}*|программ\\p{L}*|app) $whole|$whole (?:app|приложени\\p{L}*)").containsMatchIn(r)
+            if (n.length > 4 && Regex(whole).containsMatchIn(r)) return true
+            val said = r.split(NOT_WORD).filter { it.length > 2 }
+            // "Yandex Market" does not open Yandex Bank: generic words of a name do not count, and all the telling ones must be spoken.
+            // "T-Bank" and "Yandex Key" are left with one everyday word: it proves nothing, the whole name is needed.
+            val own = words.filter { it !in COMMON }
+            return own.any { it !in PLAIN } && own.all { w -> said.any { s -> s == w || inflected(s, w) } }
+        }
+        /** Russian names change their endings. English ones do not: "wish" is not Wise. */
+        private fun inflected(s: String, w: String) = if (w.all { it < '\u0080' }) s == w + "s" else s.length > 3 && w.length > 3 && (s.startsWith(w.dropLast(1)) && s.length - w.length < 4 || w.startsWith(s))
+
+        private val SMS_APPS = listOf("samsung.android.messaging", "apps.messaging")
+        private val SMS = Regex("(?<![\\p{L}])(?:sms|смс)")
         private val PRIVATE = listOf(
             "bank", "tinkoff", "sber", "alfabank", "vtb", "raiffeisen", "gosuslugi", "rostel", "authenticator", "bitwarden", "keepass", "1password",
             "lastpass", "dashlane", "ru.yandex.key", "wallet", "samsung.android.spay", "wbpayclient", "crypto", "metamask", "trustwallet", "binance", "bybit",
@@ -100,7 +109,7 @@ class Apps(private val ctx: Context) {
             // SMS holds sign-in codes. Ask by the app's name to have the messages read, and it will open.
             "samsung.android.messaging", "apps.messaging", "securefolder", "zenmoney", "investor", "investing", "knox",
         )
-        private val PLAIN = setOf("cash", "ключ", "альфа", "карта", "деньги", "пароли", "пароль", "код")
+        private val PLAIN = setOf("cash", "ключ", "альфа", "карта", "деньги", "пароли", "пароль", "код", "passwords", "password", "pass", "key", "messages", "message", "сообщения", "сообщение")
         private val NOT_WORD = Regex("[^\\p{L}\\p{N}]+")
         private val COMMON = setOf("яндекс", "yandex", "google", "samsung", "онлайн", "online", "мобильный", "приложение", "банк", "bank", "for", "для", "app", "mobile", "кошелек", "wallet", "pay")
         private val PRIVATE_NAMES = Regex("банк|bank|т-банк|госуслуг|пароли|passwords?|кошел[её]к|wallet|аутентификатор|authenticator")

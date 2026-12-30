@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { createServer } from "node:https";
-import { WebSocketServer } from "ws";
+import { WebSocketServer, type WebSocket } from "ws";
 import type { Down, Up } from "./protocol.ts";
 import { Session } from "./session.ts";
 import { Store } from "./store.ts";
@@ -19,16 +19,15 @@ if (!env.OVERFORM_KEY) console.warn("OVERFORM_KEY is empty: the phone will conne
 const http = createServer({ cert: pem("CERT", env.CERT ?? `${dir}/cert.pem`), key: pem("KEY", env.KEY ?? `${dir}/key.pem`), minVersion: "TLSv1.3" }, (_q, r) => { r.writeHead(404).end(); });
 const wss = new WebSocketServer({ server: http, maxPayload: 8 << 20, perMessageDeflate: { threshold: 2048 } });
 
-/** Connections that have not shown the key yet. One phone needs one, the rest are strangers. */
-let strangers = 0;
+/** Connections that have not shown the key yet. One phone needs one, the rest are strangers. The oldest makes room: silent ones must not lock the owner out. */
+const strangers = new Set<WebSocket>();
 wss.on("connection", (ws, req) => {
-  if (strangers >= 8) return ws.terminate();
-  strangers++;
+  if (strangers.size >= 8) strangers.values().next().value!.terminate();
+  strangers.add(ws);
   // Without the device key a connection lives five seconds and gets nothing.
-  let ok = false, alive = true, counted = true;
-  const met = () => { if (counted) { counted = false; strangers--; } };
+  let ok = false, alive = true;
   const out = (m: Down) => { if (ws.readyState === ws.OPEN) ws.send(JSON.stringify(m)); };
-  const guard = setTimeout(() => ws.close(4001), 5000);
+  const guard = setTimeout(() => ws.terminate(), 5000);
   const beat = setInterval(() => { if (!alive) return ws.terminate(); alive = false; ws.ping(); }, 20_000);
   req.socket.setNoDelay(true);
   ws.on("pong", () => { alive = true; });
@@ -39,13 +38,13 @@ wss.on("connection", (ws, req) => {
     try { m = JSON.parse(String(data)); } catch { return; }
     if (!ok) {
       if (m?.t !== "hello" || typeof m.token !== "string" || !timingSafeEqual(sha(m.token), token)) { out({ t: "denied" }); return ws.close(4003); }
-      ok = true; met(); clearTimeout(guard);
+      ok = true; strangers.delete(ws); clearTimeout(guard);
       return session.attach(out, m);
     }
     if (!m || typeof m !== "object" || !session.owns(out)) return;
     session.on(m).catch((e) => console.error("message", m.t, (e as Error).stack));
   });
-  ws.on("close", () => { met(); clearTimeout(guard); clearInterval(beat); session.detach(out); });
+  ws.on("close", () => { strangers.delete(ws); clearTimeout(guard); clearInterval(beat); session.detach(out); });
   ws.on("error", () => {});
 });
 

@@ -99,14 +99,16 @@ export class Voice {
     if (failed && !all) this.emit("", true, true); else this.emit(all, true);
   }
 
-  cancel() { this.over = true; }
+  /** Nobody needs the text any more: do not go on paying for it. */
+  cancel() { this.over = true; this.ctl.abort(new Error("cancelled")); }
+  private ctl = new AbortController();
 
   private join(tail: string) { return [this.done, tail].filter(Boolean).join(" ").trim(); }
 
   private async recognise(pcm: Buffer): Promise<string> {
     let last: unknown;
     for (const m of models.speech) {
-      try { const r = await transcribe(wav(pcm), m, undefined, this.lang.split(/[-_]/)[0] || undefined); this.spend(r.cost); return r.text; } catch (e) { last = e; }
+      try { const r = await transcribe(wav(pcm), m, this.ctl.signal, this.lang.split(/[-_]/)[0] || undefined); this.spend(r.cost); return r.text; } catch (e) { last = e; if (this.ctl.signal.aborted) break; }
     }
     throw last;
   }
